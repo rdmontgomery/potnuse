@@ -1,0 +1,447 @@
+---
+/**
+ * Slide 3: Reliability curve from scratch + 2-number logistic fix (Platt)
+ * on 48,683 real 2023-2025 New Orleans 311 tickets (Naive Bayes, AUC = 0.894).
+ *
+ * Raw NB bows far below the 45° diagonal (ECE 0.139: says 0.97, actual 0.70).
+ * 2-number Platt (a = 0.38, b = -0.68) snaps the entire [0, 1] curve onto
+ * the 45° diagonal (ECE 0.036: says 0.97, actual 0.96) with AUC unchanged (0.894).
+ *
+ * Bare LaTeX pgfplots / TikZ aesthetic — minimal text, visual-first for live narration.
+ */
+import './pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's3r', showSteps = true } = Astro.props;
+
+// ---- Left panel: exact 360x360 square reliability diagram (0..1) ----
+const xL = 100;
+const xR = 460;
+const yTop = 54;
+const yBot = 414;
+const plotW = xR - xL; // 360
+const plotH = yBot - yTop; // 360
+
+const X = (p: number) => +(xL + p * plotW).toFixed(2);
+const Y = (v: number) => +(yBot - v * plotH).toFixed(2);
+
+const ticks = [0, 0.25, 0.5, 0.75, 1];
+
+// Exact 10-bin width reliability points from 48,683 real 2023-25 NOLA 311 tickets
+const rawBins: Array<[number, number]> = [
+  [0.005, 0.064],
+  [0.152, 0.188],
+  [0.236, 0.177],
+  [0.334, 0.276],
+  [0.421, 0.324],
+  [0.554, 0.257],
+  [0.668, 0.362],
+  [0.762, 0.386],
+  [0.837, 0.454],
+  [0.974, 0.701],
+];
+
+const plattBins: Array<[number, number]> = [
+  [0.037, 0.026],
+  [0.131, 0.383],
+  [0.242, 0.181],
+  [0.344, 0.297],
+  [0.459, 0.412],
+  [0.563, 0.557],
+  [0.652, 0.654],
+  [0.740, 0.713],
+  [0.845, 0.921],
+  [0.967, 0.960],
+];
+
+const toPath = (pts: Array<[number, number]>) =>
+  pts.map(([p, v], i) => `${i === 0 ? 'M' : 'L'}${X(p)} ${Y(v)}`).join(' ');
+
+const rawPath = toPath(rawBins);
+const plattPath = toPath(plattBins);
+
+// Red-hatched overconfidence belly below the 45° diagonal (from bin 2 onward where raw < diagonal)
+const overPts = rawBins.slice(2);
+const gapPolygon =
+  overPts.map(([p, v], i) => `${i === 0 ? 'M' : 'L'}${X(p)} ${Y(v)}`).join(' ') +
+  ' ' +
+  overPts
+    .slice()
+    .reverse()
+    .map(([p]) => `L${X(p)} ${Y(p)}`)
+    .join(' ') +
+  ' Z';
+
+// ---- Right panel: clean bare TikZ Platt flow (2-number logistic regression) ----
+const flowY = 232;
+const bRaw = { x: 548, y: flowY - 30, w: 96, h: 60 };
+const bLogit = { x: 676, y: flowY - 30, w: 98, h: 60 };
+const bPlatt = { x: 806, y: flowY - 46, w: 146, h: 92 };
+const bOut = { x: 984, y: flowY - 30, w: 98, h: 60 };
+
+const stepLabels = ['1. Diagonal', '2. Raw model', '3. 2-number fix', '4. Calibrated'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="3"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Reliability diagram on 48,683 real New Orleans 311 tickets: raw Naive Bayes sags below the diagonal with ECE 0.139, saying 0.97 when actual is 0.70; a 2-number Platt logistic recalibrator snaps all ten bins onto the diagonal with ECE 0.036 and AUC unchanged at 0.89."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#b91c1c" stroke-width="0.9" stroke-opacity="0.52" />
+      </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Bare 0..1 square reliability axes + 45° diagonal
+       ============================================================ */}
+    <g data-step="0">
+      <line x1={xL} y1={yTop} x2={xR} y2={yTop} class="guide" />
+      <line x1={xR} y1={yTop} x2={xR} y2={yBot} class="guide" />
+
+      <line
+        x1={xL - 8}
+        y1={yBot}
+        x2={xR + 20}
+        y2={yBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={xL}
+        y1={yBot + 8}
+        x2={xL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {ticks.map((t) => (
+        <g>
+          <line x1={X(t)} y1={yBot} x2={X(t)} y2={yBot + 5} class="tick" />
+          <text x={X(t)} y={yBot + 22} class="tick-label" text-anchor="middle">
+            {t === 0 || t === 1 ? String(t) : t.toFixed(2).replace(/0$/, '')}
+          </text>
+          <line x1={xL - 5} y1={Y(t)} x2={xL} y2={Y(t)} class="tick" />
+          <text x={xL - 10} y={Y(t) + 4.5} class="tick-label" text-anchor="end">
+            {`${Math.round(t * 100)}%`}
+          </text>
+        </g>
+      ))}
+
+      <text x={(xL + xR) / 2} y="462" class="axis-label" text-anchor="middle">
+        claimed <tspan class="math">p</tspan>
+      </text>
+      <text
+        x="34"
+        y={(yTop + yBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 34 ${(yTop + yBot) / 2})`}
+      >
+        actual %
+      </text>
+
+      {/* Honest 45° diagonal */}
+      <line
+        x1={X(0)}
+        y1={Y(0)}
+        x2={X(1)}
+        y2={Y(1)}
+        stroke="#525252"
+        stroke-width="1.25"
+        stroke-dasharray="5 4"
+      />
+      <text
+        x={X(0.32)}
+        y={Y(0.37)}
+        font-size="14"
+        fill="#525252"
+        text-anchor="middle"
+        transform={`rotate(-45 ${X(0.32)} ${Y(0.37)})`}
+      >
+        honest (claimed = actual)
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 1: Real 48,683-ticket NOLA 311 raw Naive Bayes bins
+       ============================================================ */}
+    <g data-step="1">
+      <path d={gapPolygon} fill={`url(#${idPrefix}-hatch-red)`} stroke="none" />
+      <path
+        d={rawPath}
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="2.2"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+      />
+      {rawBins.map(([p, v]) => (
+        <circle cx={X(p)} cy={Y(v)} r="4.4" fill="#b91c1c" stroke="#ffffff" stroke-width="1.25" />
+      ))}
+
+      {/* Concrete callout pointing straight at the rightmost 97% raw bin (0.974, 0.701) */}
+      <text x={X(0.96)} y={Y(0.18)} font-size="16" font-weight="700" class="annot-red" text-anchor="end">
+        raw · ECE 0.139
+      </text>
+      <text x={X(0.96)} y={Y(0.11)} font-size="14" class="annot-red" text-anchor="end">
+        says 97% → actual 70%
+      </text>
+      <line
+        x1={X(0.94)}
+        y1={Y(0.24)}
+        x2={X(0.974)}
+        y2={Y(0.675)}
+        stroke="#b91c1c"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+    </g>
+
+    {/* ============================================================
+        STEP 2: Right panel — 2-number logistic fix (Platt scaling)
+       ============================================================ */}
+    <g data-step="2">
+      <text x="815" y="132" font-size="19" font-weight="700" text-anchor="middle">
+        Platt scaling (2-number logistic fix)
+      </text>
+
+      {/* raw p */}
+      <rect x={bRaw.x} y={bRaw.y} width={bRaw.w} height={bRaw.h} fill="#ffffff" stroke="#b91c1c" stroke-width="1.4" />
+      <text x={bRaw.x + bRaw.w / 2} y={flowY + 6} font-size="17" font-weight="700" class="annot-red" text-anchor="middle">
+        raw <tspan class="math">p</tspan>
+      </text>
+
+      <line
+        x1={bRaw.x + bRaw.w}
+        y1={flowY}
+        x2={bLogit.x - 3}
+        y2={flowY}
+        stroke="#000000"
+        stroke-width="1.3"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* logit z */}
+      <rect x={bLogit.x} y={bLogit.y} width={bLogit.w} height={bLogit.h} fill="#ffffff" stroke="#000000" stroke-width="1.35" />
+      <text x={bLogit.x + bLogit.w / 2} y={flowY + 6} font-size="17" font-weight="700" text-anchor="middle">
+        logit <tspan class="math">z</tspan>
+      </text>
+
+      <line
+        x1={bLogit.x + bLogit.w}
+        y1={flowY}
+        x2={bPlatt.x - 3}
+        y2={flowY}
+        stroke="#000000"
+        stroke-width="1.3"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* a*z + b box */}
+      <rect
+        x={bPlatt.x}
+        y={bPlatt.y}
+        width={bPlatt.w}
+        height={bPlatt.h}
+        fill="#1a3673"
+        fill-opacity="0.08"
+        stroke="#1a3673"
+        stroke-width="1.65"
+      />
+      <text x={bPlatt.x + bPlatt.w / 2} y={flowY - 8} font-size="20" font-weight="700" class="annot-blue" text-anchor="middle">
+        <tspan class="math">a</tspan>·<tspan class="math">z</tspan> + <tspan class="math">b</tspan>
+      </text>
+      <line
+        x1={bPlatt.x + 16}
+        y1={flowY + 5}
+        x2={bPlatt.x + bPlatt.w - 16}
+        y2={flowY + 5}
+        stroke="#1a3673"
+        stroke-opacity="0.3"
+        stroke-width="0.9"
+      />
+      <text x={bPlatt.x + bPlatt.w / 2} y={flowY + 28} font-size="13.5" class="annot-blue" text-anchor="middle">
+        <tspan class="math">a</tspan>=0.38, <tspan class="math">b</tspan>=−0.68
+      </text>
+
+      <line
+        x1={bPlatt.x + bPlatt.w}
+        y1={flowY}
+        x2={bOut.x - 3}
+        y2={flowY}
+        stroke="#1a3673"
+        stroke-width="1.4"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+
+      {/* honest p */}
+      <rect
+        x={bOut.x}
+        y={bOut.y}
+        width={bOut.w}
+        height={bOut.h}
+        fill="#1a3673"
+        fill-opacity="0.11"
+        stroke="#1a3673"
+        stroke-width="1.5"
+      />
+      <text x={bOut.x + bOut.w / 2} y={flowY + 6} font-size="17" font-weight="700" class="annot-blue" text-anchor="middle">
+        honest <tspan class="math">p</tspan>
+      </text>
+
+      {/* Concise invariant note */}
+      <text x="815" y="328" font-size="16" fill="#525252" text-anchor="middle">
+        2 fitted numbers · AUC unchanged (0.89)
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 3: Post-Platt blue curve snapping onto the 45° diagonal
+       ============================================================ */}
+    <g data-step="3">
+      <path
+        d={plattPath}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="2.4"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+      />
+      {plattBins.map(([p, v]) => (
+        <circle cx={X(p)} cy={Y(v)} r="4.6" fill="#1a3673" stroke="#ffffff" stroke-width="1.3" />
+      ))}
+
+      {/* Clean callout in upper-left pointing straight at the 97% Platt bin (0.967, 0.960) */}
+      <text x={X(0.05)} y={Y(0.935)} font-size="16" font-weight="700" class="annot-blue" text-anchor="start">
+        + Platt · ECE 0.036
+      </text>
+      <text x={X(0.05)} y={Y(0.865)} font-size="14" class="annot-blue" text-anchor="start">
+        says 97% → actual 96%
+      </text>
+      <line
+        x1={X(0.55)}
+        y1={Y(0.955)}
+        x2={X(0.942)}
+        y2={Y(0.960)}
+        stroke="#1a3673"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

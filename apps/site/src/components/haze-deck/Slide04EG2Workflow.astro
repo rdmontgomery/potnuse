@@ -1,0 +1,559 @@
+---
+/**
+ * Slide 4: How task-prefixed EmbeddingGemma 2 (271M) + ~200 labels + L2 hyperplane
+ * compiles a fast local classifier.
+ *
+ * Bare LaTeX pgfplots / TikZ aesthetic — minimal text, pure visual for live narration.
+ *   step 0: Top TikZ track: task prefix + 311 ticket -> Frozen EG2 (271M) -> x in R^768
+ *   step 1: Bottom-left 2-D embedding scatter (~200 labeled tickets) + L2 linear hyperplane w·x + b = 0
+ *   step 2: Middle-right compiled classifier box (new ticket -> EG2 -> w·x + b -> p) + AUC 0.81 / ECE 0.08
+ *   step 3: Bottom-right horizontal 2-bar comparison (real EG2 271M at n = 25: no L2 ECE 0.42 vs with L2 ECE 0.09)
+ */
+import './pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's4w', showSteps = true } = Astro.props;
+
+// ---- Step 1: 2-D embedding scatter (x=54..554, y=186..436) ----
+const sxL = 54;
+const sxR = 554;
+const syTop = 186;
+const syBot = 436;
+
+// Hyperplane passes from (204, 436) to (414, 186); slope dx=+210, dy=-250
+const hpBotX = 204;
+const hpTopX = 414;
+// Parallel L2 margin lines offset ±26px perpendicular -> ±33.9px horizontally
+const marginDx = 34;
+
+// Curated blue filled dots (Resolved): strictly left of upper-left margin, clear of top-left legend (x<215, y<245)
+const resolvedDots: Array<[number, number]> = [
+  [82, 266], [108, 258], [138, 268], [174, 256], [216, 252],
+  [254, 224], [286, 206], [318, 208], [344, 204], [238, 272],
+  [276, 248], [306, 238], [268, 286], [228, 304], [192, 294],
+  [156, 306], [116, 296], [86, 316], [134, 336], [174, 334],
+  [212, 342], [236, 326], [100, 364], [146, 376], [186, 378],
+  [120, 404], [156, 412], [86, 406],
+];
+
+// Curated red open circles (Backlog): strictly right of lower-right margin, clear of upper-right label (y<250)
+const backlogDots: Array<[number, number]> = [
+  [412, 268], [446, 264], [484, 268], [520, 274], [386, 296],
+  [426, 298], [464, 300], [502, 304], [532, 318], [352, 328],
+  [392, 334], [438, 332], [480, 336], [516, 352], [326, 362],
+  [368, 366], [412, 368], [456, 370], [496, 384], [292, 396],
+  [338, 400], [386, 404], [434, 404], [478, 414], [524, 412],
+  [268, 418],
+];
+
+// ---- Step 3: Horizontal two-bar comparison (x=610..1074, y=326..440) ----
+const bxL = 692;
+const eceScale = 440; // ECE 0.50 -> 220px (bxR = 912)
+const BX = (ece: number) => +(bxL + ece * eceScale).toFixed(2);
+const bAxisY = 436;
+const bTicks = [0, 0.2, 0.4];
+
+const eceNoL2 = 0.42;
+const eceWithL2 = 0.09;
+
+const stepLabels = ['1. Freeze EG2', '2. Fit L2 plane', '3. Compiled', '4. Why L2'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="3"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Workflow compiling a local classifier from task-prefixed EmbeddingGemma 2 271M embeddings: a 311 ticket is embedded to 768 dimensions on CPU, sliced by an L2-regularized linear hyperplane across roughly 200 labeled tickets, compiled into a millisecond classifier scoring AUC 0.81 and ECE 0.08, alongside a horizontal bar chart at n equals 25 labels showing ECE 0.42 without L2 versus ECE 0.09 with L2."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-sm`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="6"
+        markerHeight="4.8"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue-sm`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="6"
+        markerHeight="4.8"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#b91c1c" stroke-width="1" stroke-opacity="0.65" />
+      </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Top track — prefix + ticket -> Frozen EG2 (271M) -> x in R^768
+       ============================================================ */}
+    <g data-step="0">
+      {/* Box 1: Task prefix + 311 ticket */}
+      <rect
+        x="54"
+        y="38"
+        width="416"
+        height="88"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.35"
+      />
+      <text x="262" y="73" class="code" font-size="14.5" fill="#525252" text-anchor="middle">
+        "task: classification | query: "
+      </text>
+      <text x="262" y="105" font-size="19" font-weight="700" text-anchor="middle">
+        + 311 ticket
+      </text>
+
+      <line
+        x1="470"
+        y1="82"
+        x2="524"
+        y2="82"
+        stroke="#000000"
+        stroke-width="1.35"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* Box 2 (bold border): Frozen EG2 (271M) */}
+      <rect
+        x="532"
+        y="38"
+        width="272"
+        height="88"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.95"
+      />
+      <text x="668" y="76" font-size="19.5" font-weight="700" text-anchor="middle">
+        Frozen EG2 (271M)
+      </text>
+      <text x="668" y="105" class="code" font-size="14.5" fill="#525252" text-anchor="middle">
+        local CPU
+      </text>
+
+      <line
+        x1="804"
+        y1="82"
+        x2="858"
+        y2="82"
+        stroke="#000000"
+        stroke-width="1.35"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* Box 3: x in R^768 */}
+      <rect
+        x="866"
+        y="38"
+        width="208"
+        height="88"
+        fill="#1a3673"
+        fill-opacity="0.06"
+        stroke="#1a3673"
+        stroke-width="1.55"
+      />
+      <text x="970" y="79" font-size="22" font-weight="700" class="annot-blue" text-anchor="middle">
+        <tspan class="math">x</tspan> ∈ ℝ<tspan dy="-6" font-size="13.5">768</tspan>
+      </text>
+      <text x="970" y="106" font-size="14.5" class="annot-sub" text-anchor="middle">
+        768-d vector
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 1: Bottom-left 2-D embedding scatter + L2 linear hyperplane
+       ============================================================ */}
+    <g data-step="1">
+      {/* Clean connector from x in R^768 into embedding scatter */}
+      <path
+        d="M 970 126 L 970 154 L 304 154 L 304 179"
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="1.25"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+
+      <text x="54" y="175" font-size="16" font-weight="700" text-anchor="start">
+        ~200 labeled tickets
+      </text>
+
+      {/* Scatter frame + subtle interior crosshair guides */}
+      <rect
+        x={sxL}
+        y={syTop}
+        width={sxR - sxL}
+        height={syBot - syTop}
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.2"
+      />
+      <line x1={sxL} y1={(syTop + syBot) / 2} x2={sxR} y2={(syTop + syBot) / 2} class="guide" />
+      <line x1={(sxL + sxR) / 2} y1={syTop} x2={(sxL + sxR) / 2} y2={syBot} class="guide" />
+
+      {/* Dashed L2 margin lines */}
+      <line
+        x1={hpBotX - marginDx}
+        y1={syBot}
+        x2={hpTopX - marginDx}
+        y2={syTop}
+        stroke="#1a3673"
+        stroke-width="1.1"
+        stroke-dasharray="4 4"
+        stroke-opacity="0.7"
+      />
+      <line
+        x1={hpBotX + marginDx}
+        y1={syBot}
+        x2={hpTopX + marginDx}
+        y2={syTop}
+        stroke="#1a3673"
+        stroke-width="1.1"
+        stroke-dasharray="4 4"
+        stroke-opacity="0.7"
+      />
+
+      {/* Bold linear hyperplane w·x + b = 0 */}
+      <line
+        x1={hpBotX}
+        y1={syBot}
+        x2={hpTopX}
+        y2={syTop}
+        stroke="#1a3673"
+        stroke-width="2.75"
+      />
+
+      {/* Blue filled dots = Resolved */}
+      {resolvedDots.map(([x, y]) => (
+        <circle cx={x} cy={y} r="4.6" fill="#1a3673" stroke="#ffffff" stroke-width="1" />
+      ))}
+
+      {/* Red open circles = Backlog */}
+      {backlogDots.map(([x, y]) => (
+        <circle cx={x} cy={y} r="4.5" fill="#ffffff" stroke="#b91c1c" stroke-width="1.8" />
+      ))}
+
+      {/* Clean legend in dot-free top-left corner */}
+      <rect x="62" y="193" width="118" height="48" fill="#ffffff" />
+      <circle cx="76" cy="208" r="4.6" fill="#1a3673" />
+      <text x="89" y="213" font-size="14.5" font-weight="700" class="annot-blue">
+        Resolved
+      </text>
+      <circle cx="76" cy="229" r="4.5" fill="#ffffff" stroke="#b91c1c" stroke-width="1.8" />
+      <text x="89" y="234" font-size="14.5" font-weight="700" class="annot-red">
+        Backlog
+      </text>
+
+      {/* Hyperplane equation + L2 label in dot-free upper-right corner */}
+      <text x="544" y="215" font-size="16.5" font-weight="700" class="annot-blue" text-anchor="end">
+        <tspan class="math">w</tspan> · <tspan class="math">x</tspan> + <tspan class="math">b</tspan> = 0
+      </text>
+      <text x="544" y="235" font-size="14" class="annot-sub" text-anchor="end">
+        L2 margin
+      </text>
+      <line
+        x1="440"
+        y1="210"
+        x2="401"
+        y2="210"
+        stroke="#1a3673"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-blue-sm)`}
+      />
+
+      <text x={(sxL + sxR) / 2} y="460" font-size="14.5" class="annot-sub" text-anchor="middle">
+        768-d embedding space (2-D slice)
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 2: Middle-right — Compiled classifier box
+       ============================================================ */}
+    <g data-step="2">
+      {/* Arrow carrying learned (w, b) from hyperplane into compiled classifier */}
+      <line
+        x1={sxR}
+        y1="241"
+        x2="603"
+        y2="241"
+        stroke="#1a3673"
+        stroke-width="1.65"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+      <text x="580" y="230" font-size="15.5" font-weight="700" class="annot-blue" text-anchor="middle">
+        <tspan class="math">w</tspan>, <tspan class="math">b</tspan>
+      </text>
+
+      <text x="610" y="175" font-size="16" font-weight="700" text-anchor="start">
+        Compiled classifier
+      </text>
+
+      <rect
+        x="610"
+        y="186"
+        width="464"
+        height="110"
+        fill="#ffffff"
+        stroke="#1a3673"
+        stroke-width="1.75"
+      />
+
+      {/* Mini TikZ pipeline inside box: new ticket -> EG2 -> w·x + b -> p */}
+      <rect x="626" y="202" width="100" height="36" fill="#ffffff" stroke="#000000" stroke-width="1.15" />
+      <text x="676" y="225" font-size="15" text-anchor="middle">
+        new ticket
+      </text>
+
+      <line
+        x1="726"
+        y1="220"
+        x2="750"
+        y2="220"
+        stroke="#000000"
+        stroke-width="1.2"
+        marker-end={`url(#${idPrefix}-stealth-sm)`}
+      />
+
+      <rect x="756" y="202" width="62" height="36" fill="#ffffff" stroke="#000000" stroke-width="1.4" />
+      <text x="787" y="225" font-size="15.5" font-weight="700" text-anchor="middle">
+        EG2
+      </text>
+
+      <line
+        x1="818"
+        y1="220"
+        x2="842"
+        y2="220"
+        stroke="#000000"
+        stroke-width="1.2"
+        marker-end={`url(#${idPrefix}-stealth-sm)`}
+      />
+
+      <rect
+        x="848"
+        y="202"
+        width="108"
+        height="36"
+        fill="#1a3673"
+        fill-opacity="0.08"
+        stroke="#1a3673"
+        stroke-width="1.4"
+      />
+      <text x="902" y="225" font-size="16.5" font-weight="700" class="annot-blue" text-anchor="middle">
+        <tspan class="math">w</tspan>·<tspan class="math">x</tspan> + <tspan class="math">b</tspan>
+      </text>
+
+      <line
+        x1="956"
+        y1="220"
+        x2="984"
+        y2="220"
+        stroke="#1a3673"
+        stroke-width="1.35"
+        marker-end={`url(#${idPrefix}-stealth-blue-sm)`}
+      />
+
+      <rect
+        x="990"
+        y="202"
+        width="68"
+        height="36"
+        fill="#1a3673"
+        fill-opacity="0.12"
+        stroke="#1a3673"
+        stroke-width="1.45"
+      />
+      <text x="1024" y="226" font-size="19" font-weight="700" class="annot-blue" text-anchor="middle">
+        <tspan class="math">p</tspan>
+      </text>
+
+      {/* Hairline divider + concise metric row */}
+      <line x1="626" y1="252" x2="1058" y2="252" stroke="#d4d4d4" stroke-width="1" />
+      <text x="628" y="280" font-size="17" font-weight="700" class="annot-blue" text-anchor="start">
+        AUC 0.81 · ECE 0.08
+      </text>
+      <text x="1056" y="280" font-size="14.5" class="annot-sub" text-anchor="end">
+        200 labels · ms on CPU
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 3: Bottom-right — Horizontal two-bar L2 comparison (n = 25)
+       ============================================================ */}
+    <g data-step="3">
+      <text x="610" y="336" font-size="16" font-weight="700" text-anchor="start">
+        Why L2 matters <tspan font-weight="400" font-size="14" fill="#525252">(EG2 271M, </tspan><tspan font-weight="400" font-size="14" fill="#525252" class="math">n</tspan><tspan font-weight="400" font-size="14" fill="#525252"> = 25 labels)</tspan>
+      </text>
+
+      {/* Subtle vertical grid guides at 0.2 and 0.4 */}
+      <line x1={BX(0.2)} y1="348" x2={BX(0.2)} y2={bAxisY} class="guide" />
+      <line x1={BX(0.4)} y1="348" x2={BX(0.4)} y2={bAxisY} class="guide" />
+
+      {/* Axes */}
+      <line x1={bxL} y1="348" x2={bxL} y2={bAxisY} class="axis" />
+      <line
+        x1={bxL}
+        y1={bAxisY}
+        x2="932"
+        y2={bAxisY}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth-sm)`}
+      />
+
+      {bTicks.map((t) => (
+        <g>
+          <line x1={BX(t)} y1={bAxisY} x2={BX(t)} y2={bAxisY + 5} class="tick" />
+          <text x={BX(t)} y={bAxisY + 21} font-size="14" text-anchor="middle">
+            {t === 0 ? '0' : t.toFixed(1)}
+          </text>
+        </g>
+      ))}
+      <text x="944" y={bAxisY + 5} font-size="14" fill="#525252" text-anchor="start">
+        ECE
+      </text>
+
+      {/* Bar 1: no L2 (red diagonal hatch) -> ECE 0.42 */}
+      <text x={bxL - 10} y="373" font-size="15.5" font-weight="700" class="annot-red" text-anchor="end">
+        no L2
+      </text>
+      <rect
+        x={bxL}
+        y="352"
+        width={+(eceNoL2 * eceScale).toFixed(2)}
+        height="30"
+        fill={`url(#${idPrefix}-hatch-red)`}
+        stroke="#b91c1c"
+        stroke-width="1.55"
+      />
+      <text x={BX(eceNoL2) + 10} y="373" font-size="16.5" font-weight="700" class="annot-red" text-anchor="start">
+        ECE 0.42 <tspan font-weight="400" font-size="14.5" fill="#525252">· freezes</tspan>
+      </text>
+
+      {/* Bar 2: with L2 (blue fill) -> ECE 0.09 */}
+      <text x={bxL - 10} y="415" font-size="15.5" font-weight="700" class="annot-blue" text-anchor="end">
+        with L2
+      </text>
+      <rect
+        x={bxL}
+        y="394"
+        width={+(eceWithL2 * eceScale).toFixed(2)}
+        height="30"
+        fill="#1a3673"
+        stroke="#1a3673"
+        stroke-width="1.4"
+      />
+      <text x={BX(eceWithL2) + 10} y="415" font-size="16.5" font-weight="700" class="annot-blue" text-anchor="start">
+        ECE 0.09 <tspan font-weight="400" font-size="14.5" fill="#525252">· works at 25–200 labels</tspan>
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

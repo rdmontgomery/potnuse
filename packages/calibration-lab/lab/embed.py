@@ -41,6 +41,8 @@ PROMPTS = {
 }
 
 GEMMA_ID = "google/embeddinggemma-300m"
+EG2_ID = "google/embeddinggemma-2"
+EG2_REV = "914f7f89142e33e77833254d9c9b90c3cef7303b"
 
 
 def tfidf_vectorizer() -> FeatureUnion:
@@ -60,15 +62,58 @@ def _lsa(texts: list[str], dim: int = 256, seed: int = 0) -> np.ndarray:
     return Z
 
 
-def _gemma(texts: list[str], prompt: str, batch: int = 64) -> np.ndarray:
+def _gemma(texts: list[str], prompt: str, batch: int = 64, model_id: str = GEMMA_ID, revision: str | None = None) -> np.ndarray:
     try:
         from sentence_transformers import SentenceTransformer
     except ImportError as e:  # pragma: no cover
         raise SystemExit("gemma needs the extra: uv sync --extra gemma (and HF_TOKEN for the gated weights)") from e
-    model = SentenceTransformer(GEMMA_ID)
+    kwargs = {"revision": revision} if revision else {}
+    model = SentenceTransformer(model_id, **kwargs)
     return np.asarray(model.encode(texts, prompt=prompt, batch_size=batch,
                                    show_progress_bar=True, convert_to_numpy=True,
                                    normalize_embeddings=False))
+
+
+def _eg2_text(texts: list[str], prompt: str, batch: int = 32) -> np.ndarray:
+    """Load ONLY the 271M text backbone (language_model.*) of google/embeddinggemma-2,
+    skipping the vision (170M) and audio (300M) towers. Equivalent to SentenceTransformer
+    (0_Transformer -> 1_Pooling mean -> 2_Normalize) with ~1/3 the memory."""
+    import torch
+    from huggingface_hub import hf_hub_download
+    from safetensors import safe_open
+    from transformers import AutoConfig, AutoTokenizer, EmbeddingGemma2TextModel
+
+    try:
+        snap = Path(hf_hub_download(EG2_ID, "config.json", revision=EG2_REV, local_files_only=True)).parent
+    except Exception:
+        snap = Path(hf_hub_download(EG2_ID, "config.json", revision=EG2_REV)).parent
+
+    cfg = AutoConfig.from_pretrained(snap, local_files_only=True)
+    tm = EmbeddingGemma2TextModel(cfg.text_config)
+    sd = {}
+    for sf in sorted(snap.glob("*.safetensors")):
+        with safe_open(sf, framework="pt", device="cpu") as f:
+            for k in f.keys():
+                if k.startswith("language_model."):
+                    sd[k[len("language_model."):]] = f.get_tensor(k)
+    tm.load_state_dict(sd, strict=True)
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    tm = tm.to(device=device, dtype=torch.float32).eval()
+    tok = AutoTokenizer.from_pretrained(snap, local_files_only=True)
+
+    full = [f"{prompt}{t}" if prompt else t for t in texts]
+    chunks = []
+    with torch.no_grad():
+        for i in range(0, len(full), batch):
+            inp = tok(full[i : i + batch], return_tensors="pt", padding=True, truncation=True, max_length=128)
+            inp = {k: v.to(device) for k, v in inp.items()}
+            h = tm(**inp).last_hidden_state.float()
+            mask = inp["attention_mask"].unsqueeze(-1).float()
+            pooled = (h * mask).sum(1) / mask.sum(1).clamp(min=1e-9)
+            chunks.append(pooled.cpu().numpy())
+            if (i // batch) % 10 == 0:
+                print(f"  eg2 embedded {min(i + batch, len(full))}/{len(full)} ({device})", flush=True)
+    return np.vstack(chunks)
 
 
 def embed(texts: list[str], encoder: str = "lsa", prompt: str = "", dim: int | None = None,
@@ -83,7 +128,9 @@ def embed(texts: list[str], encoder: str = "lsa", prompt: str = "", dim: int | N
         if encoder == "lsa":
             Z = _lsa(texts)
         elif encoder == "gemma":
-            Z = _gemma(texts, prompt)
+            Z = _gemma(texts, prompt, model_id=GEMMA_ID)
+        elif encoder == "eg2":
+            Z = _eg2_text(texts, prompt)
         else:
             raise ValueError(encoder)
         np.save(f, Z)

@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -28,6 +29,8 @@ from .metrics import logit, sigmoid
 CACHE = Path(__file__).resolve().parent.parent / "cache"
 ENDPOINT = "https://api.typesafe.ai/v1/systemone"
 MODEL = os.environ.get("JEV_MODEL", "jev-latest")
+KEYCHAIN_SERVICE = "typesafe-api"
+KEYCHAIN_ACCOUNT = "jev-bench"
 
 QUESTION = {
     "real_disaster": {
@@ -41,39 +44,100 @@ QUESTION = {
 }
 
 
+def _api_key() -> str | None:
+    """Resolve Jev API key in memory: TYPESAFE_API_KEY env var, else macOS Keychain.
+    Never written to disk, cache files, or logs."""
+    env_key = os.environ.get("TYPESAFE_API_KEY")
+    if env_key:
+        return env_key.strip()
+    try:
+        out = subprocess.check_output(
+            [
+                "security",
+                "find-generic-password",
+                "-s",
+                KEYCHAIN_SERVICE,
+                "-a",
+                KEYCHAIN_ACCOUNT,
+                "-w",
+            ],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        return out or None
+    except Exception:
+        return None
+
+
 def available() -> bool:
-    return bool(os.environ.get("TYPESAFE_API_KEY"))
+    return bool(_api_key())
 
 
-def _call(text: str, client) -> float:
-    r = client.post(ENDPOINT, json={"state": text, "model": MODEL, "questions": QUESTION}, timeout=30)
+def _call(text: str, client, questions: dict) -> dict[str, float]:
+    r = client.post(ENDPOINT, json={"state": text, "model": MODEL, "questions": questions}, timeout=30)
     r.raise_for_status()
-    return float(r.json()["answers"]["real_disaster"]["noul"])
+    answers = r.json()["answers"]
+    return {k: float(v["noul"]) for k, v in answers.items()}
+
+
+def score_questions(
+    texts: list[str],
+    questions: dict,
+    concurrency_pause: float = 0.0,
+    max_workers: int = 6,
+) -> dict[str, np.ndarray]:
+    """Score a batch of texts against one or more Jev `noul` questions, cached by
+    (model, questions, texts). Returns {question_key: np.ndarray}."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import httpx
+
+    api_key = _api_key()
+    if not api_key:
+        raise RuntimeError(
+            f"Jev API key not found in TYPESAFE_API_KEY or macOS Keychain (-s {KEYCHAIN_SERVICE} -a {KEYCHAIN_ACCOUNT})"
+        )
+
+    CACHE.mkdir(exist_ok=True)
+    key = hashlib.sha1(json.dumps([MODEL, questions, texts], sort_keys=True).encode()).hexdigest()[:16]
+    f = CACHE / f"jev-{key}.json"
+    done = json.loads(f.read_text()) if f.exists() else {}
+    headers = {"Authorization": f"Bearer {api_key}"}
+    qkeys = list(questions.keys())
+    todo = [(i, t) for i, t in enumerate(texts) if str(i) not in done]
+
+    if todo:
+        print(f"  jev scoring {len(todo)}/{len(texts)} uncached rows (cache={f.name})...", flush=True)
+        with httpx.Client(headers=headers, limits=httpx.Limits(max_connections=max_workers + 2)) as client:
+            def run_one(item):
+                idx, txt = item
+                for attempt in range(4):
+                    try:
+                        res = _call(txt, client, questions)
+                        if concurrency_pause:
+                            time.sleep(concurrency_pause)
+                        return idx, res
+                    except Exception:
+                        if attempt == 3:
+                            raise
+                        time.sleep(2 ** attempt)
+
+            completed = 0
+            with ThreadPoolExecutor(max_workers=max_workers) as ex:
+                futs = [ex.submit(run_one, item) for item in todo]
+                for fut in as_completed(futs):
+                    idx, res = fut.result()
+                    done[str(idx)] = res
+                    completed += 1
+                    if completed % 50 == 0 or completed == len(todo):
+                        f.write_text(json.dumps(done))
+                        print(f"  jev progress: {completed}/{len(todo)}", flush=True)
+    f.write_text(json.dumps(done))
+    return {q: np.array([done[str(i)][q] for i in range(len(texts))], dtype=float) for q in qkeys}
 
 
 def score_real(texts: list[str], concurrency_pause: float = 0.0) -> np.ndarray:
-    import httpx
-
-    CACHE.mkdir(exist_ok=True)
-    key = hashlib.sha1(json.dumps([MODEL, QUESTION, texts]).encode()).hexdigest()[:16]
-    f = CACHE / f"jev-{key}.json"
-    done = json.loads(f.read_text()) if f.exists() else {}
-    headers = {"Authorization": f"Bearer {os.environ['TYPESAFE_API_KEY']}"}
-    with httpx.Client(headers=headers) as client:
-        for i, t in enumerate(texts):
-            if str(i) in done:
-                continue
-            for attempt in range(4):
-                try:
-                    done[str(i)] = _call(t, client)
-                    break
-                except Exception:
-                    time.sleep(2 ** attempt)
-            if i % 50 == 0:
-                f.write_text(json.dumps(done))
-            time.sleep(concurrency_pause)
-    f.write_text(json.dumps(done))
-    return np.array([done[str(i)] for i in range(len(texts))])
+    res = score_questions(texts, QUESTION, concurrency_pause=concurrency_pause)
+    return res["real_disaster"]
 
 
 def score_mock(p_true: np.ndarray, seed: int = 7) -> np.ndarray:

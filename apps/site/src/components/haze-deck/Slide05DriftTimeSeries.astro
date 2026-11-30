@@ -1,0 +1,443 @@
+---
+/**
+ * Slide 5 (Time Series): Real quarterly New Orleans 311 6-Month Backlog drift
+ * (2022Q1-2025Q4, 74,148 infrastructure rows):
+ *   - Frozen LightGBM (trained on 2021-22) stays around ~80%
+ *   - Actual quarterly backlog drifts down to ~57% (+25 pt drift gap)
+ *   - Prior-quarter Platt rolling refit tracks actual closely (56% at 2025Q4)
+ *
+ * Bare LaTeX pgfplots aesthetic — minimal text, pure visual for live narration:
+ *   step 0: 2022 train band + freeze line + 2022 actual + frozen model (~80%)
+ *   step 1: 2023-2025 actual + red-hatched +25 pt drift gap + 2024Q2 cloudbursts (63%)
+ *   step 2: Blue rolling refit tracking actual closely (56%)
+ */
+import './pgfplots.css';
+
+interface Props {
+  /** Initial revealed step (0..2). Pass 2 for static/complete rendering. */
+  initialStep?: number;
+  /** Unique SVG defs prefix when rendering multiple figures per page. */
+  idPrefix?: string;
+  /** Show subtle typographic step selector below the SVG. */
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's5t', showSteps = true } = Astro.props;
+
+// ---- Plot geometry ----
+const xL = 96;
+const xR = 1046;
+const yTop = 54;
+const yBot = 416;
+const plotH = yBot - yTop; // 362
+
+// 16 quarters across 96..992 (qW = 56), leaving clean right canvas for direct labels
+const qW = 56;
+const xDataEnd = xL + 16 * qW; // 992
+const xGuideEnd = xL + 15.5 * qW + 10; // 974 (stops cleanly before right labels)
+const X = (i: number) => +(xL + (i + 0.5) * qW).toFixed(2);
+
+// Y scale: 30%..100% (0.30..1.00)
+const yMin = 0.3;
+const yMax = 1.0;
+const Y = (v: number) => +(yBot - ((v - yMin) / (yMax - yMin)) * plotH).toFixed(2);
+
+// ---- 100% Real quarterly NOLA 311 data (2022Q1..2025Q4, 74,148 rows) ----
+const quarters = [
+  '2022Q1', '2022Q2', '2022Q3', '2022Q4',
+  '2023Q1', '2023Q2', '2023Q3', '2023Q4',
+  '2024Q1', '2024Q2', '2024Q3', '2024Q4',
+  '2025Q1', '2025Q2', '2025Q3', '2025Q4',
+] as const;
+
+const actual = [
+  0.811, 0.741, 0.735, 0.714,
+  0.620, 0.563, 0.563, 0.575,
+  0.573, 0.625, 0.534, 0.409,
+  0.483, 0.575, 0.576, 0.569,
+];
+
+const frozen = [
+  0.858, 0.793, 0.756, 0.745,
+  0.884, 0.804, 0.761, 0.750,
+  0.862, 0.788, 0.751, 0.761,
+  0.892, 0.809, 0.788, 0.762,
+];
+
+const refit: Array<number | null> = [
+  null, null, null, null,
+  null, 0.546, 0.543, 0.559,
+  0.681, 0.497, 0.598, 0.539,
+  0.487, 0.437, 0.562, 0.564,
+];
+
+const toPath = (pts: Array<[number, number]>) =>
+  pts.map(([x, y], idx) => `${idx === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
+
+// Step 0 series
+const actualTrainPts: Array<[number, number]> = actual
+  .slice(0, 4)
+  .map((v, i) => [X(i), Y(v)]);
+const actualTrainPath = toPath(actualTrainPts);
+
+const frozenPts: Array<[number, number]> = frozen.map((v, i) => [X(i), Y(v)]);
+const frozenPath = toPath(frozenPts);
+
+// Freeze boundary at end of 2022 (exact midpoint between 2022Q4 and 2023Q1)
+const xFreeze = xL + 4 * qW; // 320
+const frozenAtFreeze = (frozen[3] + frozen[4]) / 2;
+const actualAtFreeze = (actual[3] + actual[4]) / 2;
+
+// Step 1 series: actual continuation (i = 3..15) + red-hatched drift gap (2023..2025)
+const actualPostPts: Array<[number, number]> = actual
+  .slice(3)
+  .map((v, k) => [X(k + 3), Y(v)]);
+const actualPostPath = toPath(actualPostPts);
+
+const driftTopPts: Array<[number, number]> = [
+  [xFreeze, Y(frozenAtFreeze)],
+  ...frozen.slice(4).map((v, k): [number, number] => [X(k + 4), Y(v)]),
+];
+const driftBotPts: Array<[number, number]> = [
+  [xFreeze, Y(actualAtFreeze)],
+  ...actual.slice(4).map((v, k): [number, number] => [X(k + 4), Y(v)]),
+];
+const driftGapPath = `${toPath(driftTopPts)} ${driftBotPts
+  .slice()
+  .reverse()
+  .map(([x, y]) => `L${x} ${y}`)
+  .join(' ')} Z`;
+
+// Step 2 series: rolling Platt refit (i = 5..15)
+const refitPts: Array<[number, number]> = refit.reduce<Array<[number, number]>>((acc, v, i) => {
+  if (v !== null) acc.push([X(i), Y(v)]);
+  return acc;
+}, []);
+const refitPath = toPath(refitPts);
+
+// Key coordinates
+const yTicks = [0.4, 0.6, 0.8, 1.0];
+const years = [
+  { label: '2022', xStart: xL, xMid: xL + 2 * qW },
+  { label: '2023', xStart: xL + 4 * qW, xMid: xL + 6 * qW },
+  { label: '2024', xStart: xL + 8 * qW, xMid: xL + 10 * qW },
+  { label: '2025', xStart: xL + 12 * qW, xMid: xL + 14 * qW },
+];
+const yearBoundaries = [xL, xL + 4 * qW, xL + 8 * qW, xL + 12 * qW, xDataEnd];
+
+// 2024Q2 cloudbursts highlight (i = 9)
+const xCloud = X(9); // 628
+const yCloud = Y(actual[9]); // 247.9
+
+// Right-end coordinates (2025Q4, i = 15)
+const xLast = X(15); // 964
+const yFrozenLast = Y(frozen[15]); // 177.1
+const yActualLast = Y(actual[15]); // 276.9
+const yRefitLast = Y(refit[15] as number); // 279.5
+
+const stepLabels = ['1. Frozen model', '2. Reality drifts', '3. Rolling refit'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="2"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Quarterly New Orleans 311 6-month backlog time series from 2022Q1 to 2025Q4 showing a frozen 2021-22 LightGBM model staying near 80 percent while actual backlog drifts to 57 percent, a 25 percentage point drift gap closed by quarterly rolling Platt refitting to 56 percent."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#b91c1c" stroke-width="0.95" stroke-opacity="0.58" />
+      </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Training band, axes, 2022 actual, frozen model (~80%)
+       ============================================================ */}
+    <g data-step="0">
+      {/* Subtle 2022 training band */}
+      <rect
+        x={xL}
+        y={yTop}
+        width={xFreeze - xL}
+        height={yBot - yTop}
+        fill="#d4d4d4"
+        fill-opacity="0.22"
+      />
+      <text x={xL + 2 * qW} y="75" class="annot-sub" font-weight="700" text-anchor="middle">
+        train
+      </text>
+
+      {/* Horizontal dashed guides at 40%, 60%, 80%, 100% */}
+      {yTicks.map((t) => (
+        <line x1={xL} y1={Y(t)} x2={xGuideEnd} y2={Y(t)} class="guide" />
+      ))}
+
+      {/* Vertical dashed line at end of 2022 (model frozen) */}
+      <line
+        x1={xFreeze}
+        y1={yTop}
+        x2={xFreeze}
+        y2={yBot}
+        stroke="#525252"
+        stroke-width="1.15"
+        stroke-dasharray="4.5 3.5"
+      />
+      <text x={xFreeze + 9} y="75" class="annot-sub" text-anchor="start">
+        model frozen
+      </text>
+
+      {/* Crisp pgfplots axes with stealth arrowheads */}
+      <line
+        x1={xL - 8}
+        y1={yBot}
+        x2={xR}
+        y2={yBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={xL}
+        y1={yBot + 8}
+        x2={xL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* Y-axis ticks & labels */}
+      {yTicks.map((t) => (
+        <g>
+          <line x1={xL - 5} y1={Y(t)} x2={xL} y2={Y(t)} class="tick" />
+          <text x={xL - 11} y={Y(t) + 4.5} class="tick-label" text-anchor="end">
+            {`${Math.round(t * 100)}%`}
+          </text>
+        </g>
+      ))}
+
+      {/* X-axis minor quarter ticks */}
+      {quarters.map((_, i) => (
+        <line x1={X(i)} y1={yBot} x2={X(i)} y2={yBot + 3.5} stroke="#525252" stroke-width="0.85" />
+      ))}
+
+      {/* X-axis year boundary ticks & centered year labels */}
+      {yearBoundaries.map((bx) => (
+        <line x1={bx} y1={yBot} x2={bx} y2={yBot + 7} class="tick" />
+      ))}
+      {years.map((yr) => (
+        <text x={yr.xMid} y={yBot + 24} class="tick-label" text-anchor="middle">
+          {yr.label}
+        </text>
+      ))}
+
+      {/* Axis labels */}
+      <text x={(xL + xDataEnd) / 2} y={yBot + 52} class="axis-label" text-anchor="middle">
+        quarter
+      </text>
+      <text
+        x="28"
+        y={(yTop + yBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 28 ${(yTop + yBot) / 2})`}
+      >
+        6-month backlog rate
+      </text>
+
+      {/* Solid black actual line during 2022 training window (i = 0..3) */}
+      <path
+        d={actualTrainPath}
+        fill="none"
+        stroke="#000000"
+        stroke-width="2.3"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      {actualTrainPts.map(([cx, cy]) => (
+        <circle cx={cx} cy={cy} r="3.3" fill="#000000" stroke="#ffffff" stroke-width="1.1" />
+      ))}
+
+      {/* Red dashed frozen model across all 16 quarters (i = 0..15) */}
+      <path
+        d={frozenPath}
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="2.1"
+        stroke-dasharray="6.5 4.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      {frozenPts.map(([cx, cy]) => (
+        <circle cx={cx} cy={cy} r="2.7" fill="#b91c1c" stroke="#ffffff" stroke-width="0.9" />
+      ))}
+
+      {/* Right-hand frozen model label */}
+      <line x1={xLast + 6} y1={yFrozenLast} x2="981" y2={yFrozenLast} stroke="#b91c1c" stroke-width="1" />
+      <text x="986" y={yFrozenLast - 3} class="annot annot-red" font-weight="700" text-anchor="start">
+        frozen model
+      </text>
+      <text x="986" y={yFrozenLast + 14} class="annot-sub annot-red" text-anchor="start">
+        (~80%)
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 1: Actual 2023-2025 + red-hatched +25 pt drift gap
+       ============================================================ */}
+    <g data-step="1">
+      {/* Red diagonal hatching across 2023..2025 drift gap */}
+      <path d={driftGapPath} fill={`url(#${idPrefix}-hatch-red)`} stroke="none" />
+
+      {/* Crisp black actual continuation (i = 3..15) */}
+      <path
+        d={actualPostPath}
+        fill="none"
+        stroke="#000000"
+        stroke-width="2.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      {actualPostPts.slice(1).map(([cx, cy]) => (
+        <circle cx={cx} cy={cy} r="3.4" fill="#000000" stroke="#ffffff" stroke-width="1.1" />
+      ))}
+
+      {/* Subtle 2024Q2 cloudbursts (63%) tick & label */}
+      <line
+        x1={xCloud}
+        y1={yCloud - 6}
+        x2={xCloud}
+        y2={yCloud - 19}
+        stroke="#525252"
+        stroke-width="1.05"
+      />
+      <rect x="594" y="197" width="76" height="31" fill="#ffffff" />
+      <text x="632" y="210" class="annot-sub" text-anchor="middle">
+        cloudbursts
+      </text>
+      <text x="632" y="224" font-size="12" font-weight="700" fill="#000000" text-anchor="middle">
+        63%
+      </text>
+
+      {/* Hatched gap callout: +25 pt drift */}
+      <rect x="744" y="207" width="104" height="24" fill="#ffffff" />
+      <text x="796" y="223.5" font-size="14.5" font-weight="700" class="annot-red" text-anchor="middle">
+        +25 pt drift
+      </text>
+
+      {/* Right-hand actual label (57%) */}
+      <line x1={xLast + 5} y1={yActualLast - 2.5} x2="982" y2="262" stroke="#000000" stroke-width="1" />
+      <text x="986" y="266" class="annot" font-weight="700" text-anchor="start">
+        actual <tspan font-weight="400" fill="#525252">57%</tspan>
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 2: Rolling Platt refit tracking actual closely (56%)
+       ============================================================ */}
+    <g data-step="2">
+      <path
+        d={refitPath}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="2.35"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      {refitPts.map(([cx, cy]) => (
+        <circle cx={cx} cy={cy} r="3.5" fill="#1a3673" stroke="#ffffff" stroke-width="1.1" />
+      ))}
+
+      {/* Right-hand rolling refit label (56%) */}
+      <line x1={xLast + 5} y1={yRefitLast + 3} x2="982" y2="298" stroke="#1a3673" stroke-width="1" />
+      <text x="986" y="303" class="annot annot-blue" font-weight="700" text-anchor="start">
+        rolling refit
+      </text>
+      <text x="986" y="320" class="annot-sub annot-blue" text-anchor="start">
+        (56%)
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

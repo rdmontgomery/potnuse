@@ -1,0 +1,193 @@
+---
+/**
+ * Slide 9 (Appendix / Q&A): Measuring C_FP and C_FN in practice.
+ * Bare LaTeX booktabs table + ratio/shadow-price identities. Zero narration.
+ *
+ *   step 0: Ratio identity + 1. Accounting (dollars)
+ *   step 1: 2. Ratio (no dollars needed)
+ *   step 2: 3. Capacity (implied shadow price) + default 0.5 identity
+ */
+import '@/components/haze-deck/pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 't9', showSteps = true } = Astro.props;
+
+const stepLabels = ['1. Accounting', '2. Ratio', '3. Capacity'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="2"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Appendix table showing three ways organizations determine false-positive and false-negative costs: direct dollar accounting (t = 0.20), relative cost ratio without dollars (t = 0.80), and staffing capacity as an implied shadow price (t = 0.90 implies 9 to 1)."
+  >
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Ratio identity + table header + Row 1 (Accounting)
+       ============================================================ */}
+    <g data-step="0">
+      {/* Top equivalence box */}
+      <rect
+        x="64"
+        y="22"
+        width="992"
+        height="76"
+        fill="#1a3673"
+        fill-opacity="0.06"
+        stroke="#1a3673"
+        stroke-width="1.5"
+      />
+      <text x="560" y="68" font-size="22" font-weight="700" class="annot-blue" text-anchor="middle">
+        <tspan class="math">t</tspan> = <tspan class="math">r</tspan> / (<tspan class="math">r</tspan> + 1)
+        <tspan dx="38" fill="#525252" font-weight="400">⇔</tspan>
+        <tspan dx="38" class="math">r</tspan> = <tspan class="math">C</tspan><tspan dy="4" font-size="13">FP</tspan><tspan dy="-4"> / </tspan><tspan class="math">C</tspan><tspan dy="4" font-size="13">FN</tspan><tspan dy="-4"> = </tspan><tspan class="math">t</tspan> / (1 − <tspan class="math">t</tspan>)
+      </text>
+
+      {/* Booktabs table top rule + headers */}
+      <line x1="64" y1="128" x2="1056" y2="128" stroke="#000000" stroke-width="1.8" />
+
+      <text x="76" y="156" font-size="14.5" font-weight="700" fill="#525252">Method</text>
+      <text x="256" y="156" font-size="14.5" font-weight="700" fill="#525252">Example</text>
+      <text x="640" y="156" font-size="14.5" font-weight="700" fill="#525252">Ratio <tspan class="math">r</tspan></text>
+      <text x="826" y="156" font-size="14.5" font-weight="700" fill="#525252">Threshold <tspan class="math">t</tspan></text>
+      <text x="1044" y="156" font-size="14.5" font-weight="700" fill="#525252" text-anchor="end">Owner</text>
+
+      <line x1="64" y1="170" x2="1056" y2="170" stroke="#000000" stroke-width="1.05" />
+
+      {/* Row 1: Accounting */}
+      <text x="76" y="210" font-size="17" font-weight="700" fill="#000000">1. Accounting</text>
+      <text x="76" y="232" font-size="13.5" fill="#525252">direct dollars</text>
+
+      <text x="256" y="210" font-size="16" fill="#000000">Refunds / fraud</text>
+      <text x="256" y="232" font-size="13.5" fill="#525252">$5 false refund vs. $20 lost customer</text>
+
+      <text x="640" y="218" class="code" font-size="16" font-weight="700" fill="#000000">1 : 4</text>
+      <text x="826" y="218" class="code annot-blue" font-size="17" font-weight="700">0.20</text>
+      <text x="1044" y="218" font-size="15" fill="#000000" text-anchor="end">Finance / Risk</text>
+    </g>
+
+    {/* ============================================================
+        STEP 1: Row 2 (Relative ratio — no dollars)
+       ============================================================ */}
+    <g data-step="1">
+      <line x1="64" y1="252" x2="1056" y2="252" stroke="#e5e5e5" stroke-width="1" />
+
+      <text x="76" y="288" font-size="17" font-weight="700" fill="#000000">2. Ratio</text>
+      <text x="76" y="310" font-size="13.5" fill="#525252">no dollars needed</text>
+
+      <text x="256" y="288" font-size="16" fill="#000000">Spam / Clippy</text>
+      <text x="256" y="310" font-size="13.5" fill="#525252">false alarm judged 4× worse than miss</text>
+
+      <text x="640" y="296" class="code" font-size="16" font-weight="700" fill="#000000">4 : 1</text>
+      <text x="826" y="296" class="code annot-blue" font-size="17" font-weight="700">0.80</text>
+      <text x="1044" y="296" font-size="15" fill="#000000" text-anchor="end">Product</text>
+    </g>
+
+    {/* ============================================================
+        STEP 2: Row 3 (Capacity / shadow price) + default 0.5 identity
+       ============================================================ */}
+    <g data-step="2">
+      <line x1="64" y1="330" x2="1056" y2="330" stroke="#e5e5e5" stroke-width="1" />
+
+      <text x="76" y="366" font-size="17" font-weight="700" class="annot-red">3. Capacity</text>
+      <text x="76" y="388" font-size="13.5" fill="#525252">shadow price</text>
+
+      <text x="256" y="366" font-size="16" fill="#000000">Moderation / 311 triage</text>
+      <text x="256" y="388" font-size="13.5" fill="#525252">50 reviews/day sets cutoff at 0.90</text>
+
+      <text x="640" y="374" class="code annot-red" font-size="16" font-weight="700">9 : 1 (implied)</text>
+      <text x="826" y="374" class="code annot-red" font-size="17" font-weight="700">0.90</text>
+      <text x="1044" y="374" font-size="15" fill="#000000" text-anchor="end">Ops</text>
+
+      {/* Booktabs bottom rule */}
+      <line x1="64" y1="408" x2="1056" y2="408" stroke="#000000" stroke-width="1.8" />
+
+      {/* Implied default identity */}
+      <rect
+        x="260"
+        y="428"
+        width="600"
+        height="46"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.35"
+      />
+      <text x="560" y="457" font-size="16" fill="#000000" text-anchor="middle">
+        default <tspan class="code" font-size="15" font-weight="700">if p &gt; 0.5:</tspan>
+        <tspan dx="12">⇒</tspan>
+        <tspan dx="12" font-weight="700" class="annot-blue"><tspan class="math">C</tspan><tspan dy="3" font-size="11">FP</tspan><tspan dy="-3"> = </tspan><tspan class="math">C</tspan><tspan dy="3" font-size="11">FN</tspan></tspan>
+        <tspan dy="-3" dx="10" fill="#525252">(1 : 1)</tspan>
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

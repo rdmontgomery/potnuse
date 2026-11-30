@@ -1,0 +1,360 @@
+---
+/**
+ * Slide 8: Chained Thresholds (Agents).
+ * Bare 3-stage reliability diagram chain + closing division of labor. Zero narration.
+ */
+import '@/components/haze-deck/pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 't8', showSteps = true } = Astro.props;
+
+interface MiniPlot {
+  title: string;
+  gate: string;
+  t: number;
+  x0: number;
+  driftPts: Array<[number, number]>;
+}
+
+const size = 186;
+const yTop = 104;
+const yBot = yTop + size;
+
+const plots: MiniPlot[] = [
+  {
+    title: '1. Router',
+    gate: 'if p > 0.70',
+    t: 0.70,
+    x0: 244,
+    driftPts: [
+      [0, 0],
+      [0.25, 0.14],
+      [0.5, 0.28],
+      [0.7, 0.43],
+      [0.85, 0.61],
+      [1, 0.88],
+    ],
+  },
+  {
+    title: '2. Tool / Retry',
+    gate: 'if p > 0.80',
+    t: 0.80,
+    x0: 536,
+    driftPts: [
+      [0, 0.08],
+      [0.2, 0.28],
+      [0.5, 0.44],
+      [0.8, 0.56],
+      [0.92, 0.67],
+      [1, 0.92],
+    ],
+  },
+  {
+    title: '3. Judge',
+    gate: 'if p > 0.85',
+    t: 0.85,
+    x0: 828,
+    driftPts: [
+      [0, 0.02],
+      [0.3, 0.12],
+      [0.6, 0.26],
+      [0.85, 0.46],
+      [0.95, 0.62],
+      [1, 0.82],
+    ],
+  },
+];
+
+const px = (x0: number, p: number) => +(x0 + p * size).toFixed(2);
+const py = (v: number) => +(yBot - v * size).toFixed(2);
+const toPath = (x0: number, pts: Array<[number, number]>) =>
+  pts.map(([p, v], i) => `${i === 0 ? 'M' : 'L'}${px(x0, p)} ${py(v)}`).join(' ');
+
+const stepLabels = ['1. Chain', '2. Shift', '3. Contract'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="2"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Three linked reliability diagrams for router, tool retry, and judge shifting off their diagonals after a prompt edit or model swap, followed by ML owns the diagonal and Product owns the price."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    <g data-step="0">
+      <rect
+        x="48"
+        y="162"
+        width="126"
+        height="70"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.5"
+      />
+      <text x="111" y="194" class="code" font-size="16" font-weight="700" text-anchor="middle">
+        prompt
+      </text>
+      <text x="111" y="216" font-size="13" fill="#525252" text-anchor="middle">
+        + model v1
+      </text>
+
+      <line
+        x1="174"
+        y1="197"
+        x2="232"
+        y2="197"
+        stroke="#000000"
+        stroke-width="1.4"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {plots.map((pl, idx) => (
+        <g>
+          <text x={pl.x0 + size / 2} y="76" font-size="17" font-weight="700" text-anchor="middle">
+            {pl.title}
+          </text>
+
+          <line x1={pl.x0} y1={yTop} x2={pl.x0 + size} y2={yTop} class="guide" />
+          <line x1={pl.x0 + size} y1={yTop} x2={pl.x0 + size} y2={yBot} class="guide" />
+
+          <line x1={pl.x0} y1={yBot} x2={pl.x0 + size + 10} y2={yBot} class="axis" />
+          <line x1={pl.x0} y1={yBot} x2={pl.x0} y2={yTop - 10} class="axis" />
+
+          <line
+            x1={px(pl.x0, 0)}
+            y1={py(0)}
+            x2={px(pl.x0, 1)}
+            y2={py(1)}
+            stroke="#1a3673"
+            stroke-width="1.5"
+            stroke-dasharray="5 3.5"
+          />
+
+          <line
+            x1={px(pl.x0, pl.t)}
+            y1={yTop}
+            x2={px(pl.x0, pl.t)}
+            y2={yBot}
+            stroke="#000000"
+            stroke-width="1.6"
+          />
+          <circle
+            cx={px(pl.x0, pl.t)}
+            cy={py(pl.t)}
+            r="4.2"
+            fill="#1a3673"
+            stroke="#ffffff"
+            stroke-width="1.2"
+          />
+
+          <text x={pl.x0 + size / 2} y={yBot + 26} class="code" font-size="14" fill="#000000" text-anchor="middle">
+            {pl.gate}
+          </text>
+
+          {idx < plots.length - 1 && (
+            <line
+              x1={pl.x0 + size + 18}
+              y1="197"
+              x2={plots[idx + 1].x0 - 12}
+              y2="197"
+              stroke="#000000"
+              stroke-width="1.4"
+              marker-end={`url(#${idPrefix}-stealth)`}
+            />
+          )}
+        </g>
+      ))}
+    </g>
+
+    <g data-step="1">
+      <rect
+        x="38"
+        y="92"
+        width="146"
+        height="46"
+        fill="#b91c1c"
+        fill-opacity="0.08"
+        stroke="#b91c1c"
+        stroke-width="1.45"
+      />
+      <text x="111" y="112" font-size="13.5" font-weight="700" class="annot-red" text-anchor="middle">
+        prompt edit
+      </text>
+      <text x="111" y="129" font-size="12.5" class="annot-red" text-anchor="middle">
+        or model swap
+      </text>
+      <line
+        x1="111"
+        y1="138"
+        x2="111"
+        y2="156"
+        stroke="#b91c1c"
+        stroke-width="1.5"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+
+      {plots.map((pl) => {
+        const atT = pl.driftPts.find(([p]) => Math.abs(p - pl.t) < 0.01)![1];
+        return (
+          <g>
+            <path
+              d={toPath(pl.x0, pl.driftPts)}
+              fill="none"
+              stroke="#b91c1c"
+              stroke-width="2.3"
+              stroke-linejoin="round"
+            />
+            <line
+              x1={px(pl.x0, pl.t)}
+              y1={py(pl.t) + 5}
+              x2={px(pl.x0, pl.t)}
+              y2={py(atT) - 5}
+              stroke="#b91c1c"
+              stroke-width="2"
+              stroke-dasharray="3 2.5"
+            />
+            <circle
+              cx={px(pl.x0, pl.t)}
+              cy={py(atT)}
+              r="4.8"
+              fill="#b91c1c"
+              stroke="#ffffff"
+              stroke-width="1.2"
+            />
+          </g>
+        );
+      })}
+    </g>
+
+    <g data-step="2">
+      <line x1="64" y1="362" x2="1056" y2="362" stroke="#000000" stroke-width="1.4" />
+
+      <rect
+        x="64"
+        y="384"
+        width="476"
+        height="76"
+        fill="#1a3673"
+        fill-opacity="0.07"
+        stroke="#1a3673"
+        stroke-width="1.6"
+      />
+      <text x="302" y="418" font-size="22" font-weight="700" class="annot-blue" text-anchor="middle">
+        ML owns the diagonal.
+      </text>
+      <text x="302" y="444" font-size="14.5" fill="#525252" text-anchor="middle">
+        <tspan class="math">P</tspan>(<tspan class="math">Y</tspan> = 1 | score = <tspan class="math">p</tspan>) = <tspan class="math">p</tspan>
+      </text>
+
+      <rect
+        x="580"
+        y="384"
+        width="476"
+        height="76"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.6"
+      />
+      <text x="818" y="418" font-size="22" font-weight="700" fill="#000000" text-anchor="middle">
+        Product owns the price.
+      </text>
+      <text x="818" y="444" font-size="14.5" fill="#525252" text-anchor="middle">
+        <tspan class="math">t</tspan> = <tspan class="math">C</tspan><tspan dy="3" font-size="11">FP</tspan><tspan dy="-3"> / (</tspan><tspan class="math">C</tspan><tspan dy="3" font-size="11">FP</tspan><tspan dy="-3"> + </tspan><tspan class="math">C</tspan><tspan dy="3" font-size="11">FN</tspan><tspan dy="-3">)</tspan>
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

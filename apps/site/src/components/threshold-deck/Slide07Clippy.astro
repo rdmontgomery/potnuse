@@ -1,0 +1,297 @@
+---
+/**
+ * Slide 7: Lumière -> Clippy.
+ * Bare reliability diagram showing threshold shift from 0.85 to 0.20 when C_FP
+ * is underpriced, plus minimal reference cards. Zero narration.
+ */
+import '@/components/haze-deck/pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 't7', showSteps = true } = Astro.props;
+
+const xL = 140;
+const xR = 520;
+const yTop = 44;
+const yBot = 424;
+const plotW = xR - xL;
+const plotH = yBot - yTop;
+
+const X = (p: number) => +(xL + p * plotW).toFixed(2);
+const Y = (v: number) => +(yBot - v * plotH).toFixed(2);
+
+const ticks = [0, 0.25, 0.5, 0.75, 1];
+const tLumiere = 0.85;
+const tClippy = 0.20;
+
+const stepLabels = ['1. Lumière', '2. Office ’97', '3. No update'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="2"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Reliability diagram showing Lumière's threshold at 0.85 sliding left to Clippy at 0.20 when C_FP is underpriced."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="8"
+        height="8"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="8" stroke="#b91c1c" stroke-width="0.95" stroke-opacity="0.46" />
+      </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    <g data-step="0">
+      <line x1={xL} y1={yTop} x2={xR} y2={yTop} class="guide" />
+      <line x1={xR} y1={yTop} x2={xR} y2={yBot} class="guide" />
+
+      <line
+        x1={xL - 8}
+        y1={yBot}
+        x2={xR + 20}
+        y2={yBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={xL}
+        y1={yBot + 8}
+        x2={xL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {ticks.map((t) => (
+        <g>
+          <line x1={X(t)} y1={yBot} x2={X(t)} y2={yBot + 5} class="tick" />
+          <text x={X(t)} y={yBot + 22} class="tick-label" text-anchor="middle">
+            {t === 0 || t === 1 ? String(t) : t.toFixed(2).replace(/0$/, '')}
+          </text>
+          <line x1={xL - 5} y1={Y(t)} x2={xL} y2={Y(t)} class="tick" />
+          <text x={xL - 10} y={Y(t) + 4.5} class="tick-label" text-anchor="end">
+            {`${Math.round(t * 100)}%`}
+          </text>
+        </g>
+      ))}
+
+      <text x={(xL + xR) / 2} y="468" class="axis-label" text-anchor="middle">
+        stated <tspan class="math">p</tspan>
+      </text>
+      <text
+        x="68"
+        y={(yTop + yBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 68 ${(yTop + yBot) / 2})`}
+      >
+        observed frequency
+      </text>
+
+      <line
+        x1={X(0)}
+        y1={Y(0)}
+        x2={X(1)}
+        y2={Y(1)}
+        stroke="#1a3673"
+        stroke-width="1.8"
+        stroke-dasharray="6 4"
+      />
+
+      <line x1={X(tLumiere)} y1={yTop - 4} x2={X(tLumiere)} y2={yBot} stroke="#1a3673" stroke-width="2.1" />
+      <text x={X(tLumiere)} y={yTop - 12} font-size="15.5" font-weight="700" class="annot-blue" text-anchor="middle">
+        Lumière
+      </text>
+
+      <rect
+        x="580"
+        y="74"
+        width="488"
+        height="84"
+        fill="#1a3673"
+        fill-opacity="0.06"
+        stroke="#1a3673"
+        stroke-width="1.45"
+      />
+      <text x="602" y="108" font-size="17" font-weight="700" class="annot-blue">
+        Lumière (Horvitz, MSR)
+      </text>
+      <text x="602" y="138" font-size="14.5" fill="#525252">
+        Bayesian user model · high <tspan class="math">C</tspan><tspan dy="3" font-size="11">FP</tspan>
+      </text>
+    </g>
+
+    <g data-step="1">
+      <rect
+        x={X(tClippy)}
+        y={yTop}
+        width={X(tLumiere) - X(tClippy)}
+        height={plotH}
+        fill={`url(#${idPrefix}-hatch-red)`}
+      />
+
+      <line x1={X(tClippy)} y1={yTop - 4} x2={X(tClippy)} y2={yBot} stroke="#b91c1c" stroke-width="2.4" />
+      <text x={X(tClippy)} y={yTop - 12} font-size="15.5" font-weight="700" class="annot-red" text-anchor="middle">
+        Clippy
+      </text>
+
+      <line
+        x1={X(tLumiere) - 8}
+        y1={Y(0.76)}
+        x2={X(tClippy) + 12}
+        y2={Y(0.76)}
+        stroke="#b91c1c"
+        stroke-width="2.2"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+      <rect x={X(0.39)} y={Y(0.84) - 14} width="106" height="24" fill="#ffffff" />
+      <text x={X(0.53)} y={Y(0.84) + 3} font-size="14.5" font-weight="700" class="annot-red" text-anchor="middle">
+        low <tspan class="math">C</tspan><tspan dy="3" font-size="10.5">FP</tspan>
+      </text>
+
+      <rect
+        x={X(0.32)}
+        y={Y(0.45) - 18}
+        width="156"
+        height="34"
+        fill="#ffffff"
+        stroke="#b91c1c"
+        stroke-width="1.25"
+      />
+      <text x={X(0.525)} y={Y(0.45) + 4} font-size="14.5" font-weight="700" class="annot-red" text-anchor="middle">
+        false positives
+      </text>
+
+      <rect
+        x="580"
+        y="186"
+        width="488"
+        height="84"
+        fill="#b91c1c"
+        fill-opacity="0.06"
+        stroke="#b91c1c"
+        stroke-width="1.5"
+      />
+      <text x="602" y="220" font-size="17" font-weight="700" class="annot-red">
+        Clippy (Office ’97)
+      </text>
+      <text x="602" y="250" font-size="14.5" fill="#525252">
+        stripped inference · low <tspan class="math">C</tspan><tspan dy="3" font-size="11">FP</tspan>
+      </text>
+    </g>
+
+    <g data-step="2">
+      <rect
+        x="580"
+        y="298"
+        width="488"
+        height="84"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.4"
+      />
+      <text x="602" y="330" font-size="16" font-weight="700" fill="#000000">
+        No posterior update
+      </text>
+      <text x="602" y="362" class="code" font-size="14" fill="#525252">
+        dismiss ↛ update P(wants_help)
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

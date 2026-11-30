@@ -1,0 +1,733 @@
+---
+/**
+ * Slide 5: Own the map — sigma(a*z + b) where a = 1/T, b = mu/T
+ * + real NOLA 311 calibration-budget curves (n = 50..1600, raw ECE = 0.160).
+ *
+ * Bare LaTeX pgfplots / TikZ aesthetic — minimal text, visual-first for live narration:
+ * - Pure white ground, Computer Modern / Latin Modern typography
+ * - Thin black axes with stealth arrowheads
+ * - #1a3673 (blue) for calibrated diagonal & parametric winners
+ * - #b91c1c (red) for raw miscalibration & isotonic overfitting below 400 labels
+ * - Vector diagonal hatching; zero gradients, zero drop shadows, zero chrome
+ *
+ * Click-by-click layers:
+ *   step 0: Panel (a) z -> [a*z+b] -> sigma(.) flow + axes + raw red dashed curve
+ *   step 1: Slope a = 1/T (rotates S-curve toward diagonal)
+ *   step 2: Offset b = mu/T -> blue diagonal + p_cal = sigma(a*z + b)
+ *   step 3: Panel (b) real NOLA 311 ECE curves + 200 / 400 / 800 budget bar
+ */
+import './pgfplots.css';
+
+interface Props {
+  /** Initial revealed step (0..3). Pass 3 for static/complete rendering. */
+  initialStep?: number;
+  /** Unique SVG defs prefix when rendering multiple figures per page. */
+  idPrefix?: string;
+  /** Show subtle typographic step selector below the SVG. */
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's5', showSteps = true } = Astro.props;
+
+// ---- Panel (a): Reliability map p_raw in [0, 1] vs P(emergency) in [0, 1] ----
+const xL = 82;
+const xR = 452;
+const yTop = 86;
+const yBot = 412;
+const plotW = xR - xL; // 370
+const plotH = yBot - yTop; // 326
+
+const XA = (p: number) => +(xL + p * plotW).toFixed(2);
+const YA = (q: number) => +(yBot - q * plotH).toFixed(2);
+
+const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
+const logit = (p: number) => Math.log(p / (1 - p));
+
+// Miscalibrated raw model: true rate given raw score p is sigma(a*z + b) with a = 0.5, b = -0.35
+const A_SLOPE = 0.5;
+const B_SHIFT = -0.35;
+
+const rawTrueRate = (p: number) => sigmoid(A_SLOPE * logit(p) + B_SHIFT);
+const tempTrueRate = (p: number) => sigmoid(logit(p) + B_SHIFT);
+
+const sampleRelCurve = (fn: (p: number) => number, n = 160) => {
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i <= n; i++) {
+    const p = 0.002 + (0.996 * i) / n;
+    pts.push([XA(p), YA(fn(p))]);
+  }
+  return pts;
+};
+
+const toPath = (pts: Array<[number, number]>) =>
+  pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
+
+const rawCurvePath = toPath(sampleRelCurve(rawTrueRate));
+const tempCurvePath = toPath(sampleRelCurve(tempTrueRate));
+
+// Rotation arrows (Step 1)
+const rotLeftP = 0.14;
+const rotLeftX = XA(rotLeftP);
+const rotLeftY0 = YA(rawTrueRate(rotLeftP));
+const rotLeftY1 = YA(tempTrueRate(rotLeftP));
+
+const rotRightP = 0.85;
+const rotRightX = XA(rotRightP);
+const rotRightY0 = YA(rawTrueRate(rotRightP));
+const rotRightY1 = YA(tempTrueRate(rotRightP));
+
+// Vertical intercept lift arrow (Step 2) at p = 0.50
+const liftP = 0.5;
+const liftX = XA(liftP);
+const liftY0 = YA(tempTrueRate(liftP));
+const liftY1 = YA(liftP);
+
+const ticksA = [0, 0.25, 0.5, 0.75, 1];
+
+// ---- Panel (b): Real NOLA 311 calibration-budget curves (n = 50..1600) ----
+const bxL = 576;
+const bxR = 1086;
+const bW = bxR - bxL; // 510 (5 equal log2 octaves = 102 px each)
+const byTop = 48;
+const byBot = 302;
+const bH = byBot - byTop; // 254
+
+const nMin = 50;
+const nMax = 1600;
+const logMin = Math.log2(nMin);
+const logMax = Math.log2(nMax);
+
+const XB = (n: number) => +(bxL + ((Math.log2(n) - logMin) / (logMax - logMin)) * bW).toFixed(2);
+const eceMax = 0.18;
+const YB = (ece: number) => +(byBot - (ece / eceMax) * bH).toFixed(2);
+
+// Empirical NOLA 311 held-out ECE (packages/calibration-lab/results/nola311/results.json)
+const rawEce = 0.16001668941553382;
+const budgetRows = [
+  { n: 50, temp: 0.060843616190924744, platt: 0.08854046019912797, iso: 0.14007330894636755 },
+  { n: 100, temp: 0.05783788915484152, platt: 0.07977790459141398, iso: 0.12579092522287078 },
+  { n: 200, temp: 0.05150624341821693, platt: 0.07303590873897728, iso: 0.1033397860825241 },
+  { n: 400, temp: 0.04766755677876923, platt: 0.07224986577279431, iso: 0.09126202606338721 },
+  { n: 800, temp: 0.04370456154682664, platt: 0.06696950180663777, iso: 0.0794733816092495 },
+  { n: 1600, temp: 0.043783427543541406, platt: 0.06736285618186591, iso: 0.07543142482191709 },
+];
+
+const tempPts: Array<[number, number]> = budgetRows.map((r) => [XB(r.n), YB(r.temp)]);
+const plattPts: Array<[number, number]> = budgetRows.map((r) => [XB(r.n), YB(r.platt)]);
+const isoPts: Array<[number, number]> = budgetRows.map((r) => [XB(r.n), YB(r.iso)]);
+
+const tempEcePath = toPath(tempPts);
+const plattEcePath = toPath(plattPts);
+const isoEcePath = toPath(isoPts);
+
+// Red-hatched overfitting wedge for Isotonic below n = 400 (excess over Platt)
+const overfitRows = budgetRows.filter((r) => r.n <= 400);
+const overfitTop: Array<[number, number]> = overfitRows.map((r) => [XB(r.n), YB(r.iso)]);
+const overfitBot: Array<[number, number]> = overfitRows
+  .slice()
+  .reverse()
+  .map((r) => [XB(r.n), YB(r.platt)]);
+const overfitPath = `${toPath(overfitTop)} ${overfitBot.map(([x, y]) => `L${x} ${y}`).join(' ')} Z`;
+
+const yRaw = YB(rawEce);
+
+// Milestone x positions
+const x200 = XB(200);
+const x400 = XB(400);
+const x800 = XB(800);
+
+// Budget bar aligned with Panel (a) bottom baseline (yBot = 412)
+const barY = 356;
+const barH = 56;
+const barMidY = barY + barH / 2; // 384
+
+const yTicksB = [0, 0.05, 0.1, 0.15];
+const budgetTicks = [
+  { n: 50, label: '50', major: false },
+  { n: 100, label: '100', major: false },
+  { n: 200, label: '200', major: true },
+  { n: 400, label: '400', major: true },
+  { n: 800, label: '800', major: true },
+  { n: 1600, label: '1600', major: false },
+];
+
+const stepLabels = ['1. Raw', '2. a = 1/T', '3. b = μ/T', '4. Budget'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="3"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Two-panel pgfplots diagram showing Platt calibration sigma of a times z plus b rotating and shifting a reliability curve onto the diagonal, alongside real NOLA 311 calibration-budget ECE curves for temperature scaling, Platt scaling, and isotonic regression from 50 to 1600 held-out labels."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-muted`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#525252" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#b91c1c" stroke-width="0.95" stroke-opacity="0.6" />
+      </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Panel (a) TikZ flow + axes + raw miscalibrated curve
+       ============================================================ */}
+    <g data-step="0">
+      {/* Crisp TikZ flow: z -> [ a·z + b ] -> [ σ(·) ] -> p_cal */}
+      <g>
+        <text x="114" y="45" class="axis-label" text-anchor="middle">
+          <tspan class="math">z</tspan>
+        </text>
+        <line
+          x1="128"
+          y1="40"
+          x2="162"
+          y2="40"
+          class="axis"
+          marker-end={`url(#${idPrefix}-stealth)`}
+        />
+        <rect x="166" y="25" width="98" height="30" fill="#ffffff" stroke="#000000" stroke-width="1.2" />
+        <text x="215" y="45" class="axis-label" text-anchor="middle">
+          <tspan class="math">a</tspan>·<tspan class="math">z</tspan> + <tspan class="math">b</tspan>
+        </text>
+        <line
+          x1="264"
+          y1="40"
+          x2="298"
+          y2="40"
+          class="axis"
+          marker-end={`url(#${idPrefix}-stealth)`}
+        />
+        <rect x="302" y="25" width="66" height="30" fill="#ffffff" stroke="#000000" stroke-width="1.2" />
+        <text x="335" y="45" class="axis-label" text-anchor="middle">
+          <tspan class="math">σ</tspan>(·)
+        </text>
+        <line
+          x1="368"
+          y1="40"
+          x2="402"
+          y2="40"
+          class="axis"
+          marker-end={`url(#${idPrefix}-stealth)`}
+        />
+        <text x="424" y="45" class="axis-label annot-blue" font-weight="700" text-anchor="middle">
+          <tspan class="math">p</tspan><tspan dy="3" font-size="10">cal</tspan>
+        </text>
+      </g>
+
+      {/* Top and right guides */}
+      <line x1={xL} y1={yTop} x2={xR} y2={yTop} class="guide" />
+      <line x1={xR} y1={yTop} x2={xR} y2={yBot} class="guide" />
+
+      {/* Ideal diagonal y = x */}
+      <line
+        x1={XA(0)}
+        y1={YA(0)}
+        x2={XA(1)}
+        y2={YA(1)}
+        stroke="#525252"
+        stroke-width="1.1"
+        stroke-dasharray="4 3.5"
+      />
+
+      {/* Axes */}
+      <line
+        x1={xL - 7}
+        y1={yBot}
+        x2={xR + 20}
+        y2={yBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={xL}
+        y1={yBot + 7}
+        x2={xL}
+        y2={yTop - 16}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* X ticks */}
+      {ticksA.map((p) => (
+        <g>
+          <line x1={XA(p)} y1={yBot} x2={XA(p)} y2={yBot + 5} class="tick" />
+          <text x={XA(p)} y={yBot + 20} class="tick-label" text-anchor="middle">
+            {p === 0 || p === 1 ? String(p) : p.toFixed(2).replace(/0$/, '')}
+          </text>
+        </g>
+      ))}
+
+      {/* Y ticks */}
+      {ticksA.map((q) => (
+        <g>
+          <line x1={xL - 5} y1={YA(q)} x2={xL} y2={YA(q)} class="tick" />
+          <text x={xL - 10} y={YA(q) + 4.5} class="tick-label" text-anchor="end">
+            {q === 0 || q === 1 ? String(q) : q.toFixed(2).replace(/0$/, '')}
+          </text>
+        </g>
+      ))}
+
+      {/* Crisp axis labels */}
+      <text x={(xL + xR) / 2} y="458" class="axis-label" text-anchor="middle">
+        <tspan class="math">p</tspan><tspan dy="3" font-size="10">raw</tspan>
+      </text>
+      <text
+        x="26"
+        y={(yTop + yBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 26 ${(yTop + yBot) / 2})`}
+      >
+        <tspan class="math">P</tspan>(<tspan class="math">y</tspan> = 1)
+      </text>
+
+      {/* Raw miscalibrated curve */}
+      <path
+        d={rawCurvePath}
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="2.1"
+        stroke-dasharray="6 3.5"
+      />
+
+      {/* Legend row 0 */}
+      <g transform="translate(312, 342)">
+        <line x1="0" y1="0" x2="22" y2="0" stroke="#b91c1c" stroke-width="2.1" stroke-dasharray="5 3" />
+        <text x="29" y="4.5" class="legend-text annot-red">
+          raw
+        </text>
+      </g>
+    </g>
+
+    {/* ============================================================
+        STEP 1: Slope a = 1/T
+       ============================================================ */}
+    <g data-step="1">
+      <path
+        d={tempCurvePath}
+        fill="none"
+        stroke="#525252"
+        stroke-width="1.65"
+        stroke-dasharray="2.5 2.5"
+      />
+
+      {/* Rotation arrows */}
+      <line
+        x1={rotLeftX}
+        y1={rotLeftY0 + 3}
+        x2={rotLeftX}
+        y2={rotLeftY1 - 4}
+        stroke="#525252"
+        stroke-width="1.25"
+        marker-end={`url(#${idPrefix}-stealth-muted)`}
+      />
+      <line
+        x1={rotRightX}
+        y1={rotRightY0 - 3}
+        x2={rotRightX}
+        y2={rotRightY1 + 4}
+        stroke="#525252"
+        stroke-width="1.25"
+        marker-end={`url(#${idPrefix}-stealth-muted)`}
+      />
+
+      {/* Short math label */}
+      <text x="144" y="396" class="annot">
+        <tspan class="math">a</tspan> = 1/<tspan class="math">T</tspan>
+      </text>
+
+      {/* Legend row 1 */}
+      <g transform="translate(312, 366)">
+        <line x1="0" y1="0" x2="22" y2="0" stroke="#525252" stroke-width="1.65" stroke-dasharray="2.5 2.5" />
+        <text x="29" y="4.5" class="legend-text">
+          <tspan class="math">a</tspan> = 1/<tspan class="math">T</tspan>
+        </text>
+      </g>
+    </g>
+
+    {/* ============================================================
+        STEP 2: Offset b = mu/T -> blue diagonal
+       ============================================================ */}
+    <g data-step="2">
+      <line
+        x1={XA(0)}
+        y1={YA(0)}
+        x2={XA(1)}
+        y2={YA(1)}
+        stroke="#1a3673"
+        stroke-width="2.35"
+        stroke-linecap="round"
+      />
+
+      {/* Vertical lift arrow at p = 0.50 */}
+      <line
+        x1={liftX}
+        y1={liftY0 - 3}
+        x2={liftX}
+        y2={liftY1 + 5}
+        stroke="#1a3673"
+        stroke-width="1.45"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+      <circle cx={liftX} cy={liftY0} r="3" fill="#525252" stroke="#ffffff" stroke-width="1" />
+      <circle cx={liftX} cy={liftY1} r="3.6" fill="#1a3673" stroke="#ffffff" stroke-width="1.2" />
+
+      <text x={liftX - 11} y={liftY1 - 5} class="annot annot-blue" text-anchor="end">
+        <tspan class="math">b</tspan> = <tspan class="math">μ</tspan>/<tspan class="math">T</tspan>
+      </text>
+
+      {/* Formula callout in upper-left whitespace */}
+      <text x="102" y="126" font-size="17" class="annot-blue" font-weight="700">
+        <tspan class="math">σ</tspan>(<tspan class="math">a</tspan>·<tspan class="math">z</tspan> + <tspan class="math">b</tspan>)
+      </text>
+
+      {/* Legend row 2 */}
+      <g transform="translate(312, 390)">
+        <line x1="0" y1="0" x2="22" y2="0" stroke="#1a3673" stroke-width="2.35" />
+        <text x="29" y="4.5" class="legend-text annot-blue">
+          <tspan class="math">σ</tspan>(<tspan class="math">a</tspan>·<tspan class="math">z</tspan> + <tspan class="math">b</tspan>)
+        </text>
+      </g>
+    </g>
+
+    {/* ============================================================
+        STEP 3: Panel (b) — Real NOLA 311 ECE curves + budget bar
+       ============================================================ */}
+    <g data-step="3">
+      {/* Subtle horizontal guides */}
+      <line x1={bxL} y1={byTop} x2={bxR} y2={byTop} class="guide" />
+      <line x1={bxL} y1={YB(0.1)} x2={bxR} y2={YB(0.1)} class="guide" />
+      <line x1={bxL} y1={YB(0.05)} x2={bxR} y2={YB(0.05)} class="guide" />
+
+      {/* Raw ECE = 0.160 dashed reference line */}
+      <line
+        x1={bxL}
+        y1={yRaw}
+        x2={bxR}
+        y2={yRaw}
+        stroke="#525252"
+        stroke-width="1.2"
+        stroke-dasharray="5 3.5"
+      />
+      <text x={bxR - 2} y={yRaw - 7} class="annot-sub" text-anchor="end">
+        raw ECE = 0.160
+      </text>
+
+      {/* Vertical milestone guides at 200, 400, 800 */}
+      {[x200, x400, x800].map((mx) => (
+        <g>
+          <line
+            x1={mx}
+            y1={byTop}
+            x2={mx}
+            y2={byBot}
+            stroke="#525252"
+            stroke-width="0.9"
+            stroke-dasharray="3 3"
+          />
+          <line
+            x1={mx}
+            y1={byBot + 30}
+            x2={mx}
+            y2={barY}
+            stroke="#525252"
+            stroke-width="0.9"
+            stroke-dasharray="3 3"
+          />
+        </g>
+      ))}
+
+      {/* Red-hatched overfitting wedge for Isotonic below n = 400 */}
+      <path d={overfitPath} fill={`url(#${idPrefix}-hatch-red)`} stroke="none" />
+
+      {/* Axes */}
+      <line
+        x1={bxL - 6}
+        y1={byBot}
+        x2={bxR + 18}
+        y2={byBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={bxL}
+        y1={byBot + 6}
+        x2={bxL}
+        y2={byTop - 18}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* Y ticks */}
+      {yTicksB.map((v) => (
+        <g>
+          <line x1={bxL - 5} y1={YB(v)} x2={bxL} y2={YB(v)} class="tick" />
+          <text x={bxL - 10} y={YB(v) + 4.5} class="tick-label" text-anchor="end">
+            {v === 0 ? '0' : v.toFixed(2)}
+          </text>
+        </g>
+      ))}
+      <text
+        x="514"
+        y={(byTop + byBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 514 ${(byTop + byBot) / 2})`}
+      >
+        ECE
+      </text>
+
+      {/* X ticks */}
+      {budgetTicks.map(({ n, label, major }) => (
+        <g>
+          <line
+            x1={XB(n)}
+            y1={byBot}
+            x2={XB(n)}
+            y2={byBot + (major ? 6 : 4)}
+            stroke={major ? '#000000' : '#525252'}
+            stroke-width={major ? '1.25' : '0.9'}
+          />
+          <text
+            x={XB(n)}
+            y={byBot + 22}
+            class={major ? 'tick-label' : 'annot-sub'}
+            font-weight={major ? '700' : '400'}
+            text-anchor="middle"
+          >
+            {label}
+          </text>
+        </g>
+      ))}
+
+      {/* Empirical ECE curves: Isotonic, Platt, Temp */}
+      <path d={isoEcePath} fill="none" stroke="#b91c1c" stroke-width="1.9" stroke-dasharray="5 3" />
+      <path d={plattEcePath} fill="none" stroke="#000000" stroke-width="1.85" />
+      <path d={tempEcePath} fill="none" stroke="#1a3673" stroke-width="2.35" />
+
+      {/* Empirical data point markers */}
+      {isoPts.map(([cx, cy]) => (
+        <circle cx={cx} cy={cy} r="2.8" fill="#b91c1c" stroke="#ffffff" stroke-width="0.9" />
+      ))}
+      {plattPts.map(([cx, cy]) => (
+        <circle cx={cx} cy={cy} r="2.8" fill="#000000" stroke="#ffffff" stroke-width="0.9" />
+      ))}
+      {tempPts.map(([cx, cy]) => (
+        <circle cx={cx} cy={cy} r="3.1" fill="#1a3673" stroke="#ffffff" stroke-width="0.9" />
+      ))}
+
+      {/* Short overfit label in upper-left whitespace */}
+      <text x="720" y="106" class="annot-sub annot-red" text-anchor="start">
+        overfit (&lt; 400)
+      </text>
+      <line
+        x1="716"
+        y1="104"
+        x2="682"
+        y2="148"
+        stroke="#b91c1c"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+
+      {/* Borderless legend in upper-right whitespace */}
+      <g transform="translate(918, 102)">
+        <line x1="0" y1="0" x2="20" y2="0" stroke="#b91c1c" stroke-width="1.9" stroke-dasharray="5 3" />
+        <text x="27" y="4" class="legend-text annot-red">
+          Isotonic
+        </text>
+      </g>
+      <g transform="translate(918, 124)">
+        <line x1="0" y1="0" x2="20" y2="0" stroke="#000000" stroke-width="1.85" />
+        <text x="27" y="4" class="legend-text">
+          Platt (2 params)
+        </text>
+      </g>
+      <g transform="translate(918, 146)">
+        <line x1="0" y1="0" x2="20" y2="0" stroke="#1a3673" stroke-width="2.35" />
+        <text x="27" y="4" class="legend-text annot-blue">
+          Temp (1 param)
+        </text>
+      </g>
+
+      {/* ---- Segmented Label Budget Bar (200 / 400 / 800) ---- */}
+      {/* Zone 1: Temp (<200) */}
+      <rect
+        x={bxL}
+        y={barY}
+        width={x200 - bxL}
+        height={barH}
+        fill="#1a3673"
+        fill-opacity="0.12"
+        stroke="#1a3673"
+        stroke-width="1.5"
+      />
+      <text x={(bxL + x200) / 2} y={barMidY - 5} class="annot annot-blue" font-weight="700" text-anchor="middle">
+        Temp
+      </text>
+      <text x={(bxL + x200) / 2} y={barMidY + 13} class="annot-sub annot-blue" text-anchor="middle">
+        &lt; 200
+      </text>
+
+      {/* Zone 2: Platt (200-400) */}
+      <rect
+        x={x200}
+        y={barY}
+        width={x800 - x200}
+        height={barH}
+        fill="#1a3673"
+        fill-opacity="0.06"
+        stroke="#1a3673"
+        stroke-width="1.35"
+      />
+      <line x1={x400} y1={barY} x2={x400} y2={barY + 6} stroke="#1a3673" stroke-width="1.1" />
+      <line x1={x400} y1={barY + barH - 6} x2={x400} y2={barY + barH} stroke="#1a3673" stroke-width="1.1" />
+      <text x={(x200 + x800) / 2} y={barMidY - 5} class="annot annot-blue" font-weight="700" text-anchor="middle">
+        Platt
+      </text>
+      <text x={(x200 + x800) / 2} y={barMidY + 13} class="annot-sub annot-blue" text-anchor="middle">
+        200–400
+      </text>
+
+      {/* Zone 3: Isotonic (800+) */}
+      <rect
+        x={x800}
+        y={barY}
+        width={bxR - x800}
+        height={barH}
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.25"
+      />
+      <text x={(x800 + bxR) / 2} y={barMidY - 5} class="annot" font-weight="700" text-anchor="middle">
+        Isotonic
+      </text>
+      <text x={(x800 + bxR) / 2} y={barMidY + 13} class="annot-sub" text-anchor="middle">
+        800+
+      </text>
+
+      {/* Bottom axis label */}
+      <text x={(bxL + bxR) / 2} y="458" class="axis-label" text-anchor="middle">
+        held-out labels <tspan class="math">n</tspan>
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  // Self-contained click-by-click controller for any [data-stepped] figure.
+  // Exposes CustomEvent 'stepchange' and honors deck-level navigation when nested.
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    // Expose imperative setter on the element for slide-deck keyboard control
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

@@ -1,0 +1,189 @@
+---
+/**
+ * Visual comparison of a classical marginal vector P(X) versus the quantum
+ * reduced density matrix rho_X = Tr_Y(|psi><psi|) for a 3-prefix x 2-suffix
+ * toy joint distribution:
+ *   P(red, apple) = 0.16, P(red, siren) = 0.04
+ *   P(crimson, apple) = 0.16, P(crimson, siren) = 0.00
+ *   P(loud, apple) = 0.00, P(loud, siren) = 0.64
+ *
+ * Diagonal of rho_X = exact classical marginal [0.20, 0.16, 0.64].
+ * Off-diagonals = continuation overlap sum_y sqrt(P(x,y) P(x',y)).
+ */
+
+const labels = ['red', 'crimson', 'loud'];
+const rho = [
+  ['0.20', '0.16', '0.16'],
+  ['0.16', '0.16', '0.00'],
+  ['0.16', '0.00', '0.64'],
+];
+const marginal = ['0.20', '0.16', '0.64'];
+
+const cell = 56;
+const mX = 112;
+const mY = 66;
+
+const rX = 398;
+const rY = 66;
+---
+
+<figure class="rdm-fig">
+  <svg
+    class="fig"
+    viewBox="0 0 660 284"
+    role="img"
+    aria-label="Left: classical marginal vector [0.20, 0.16, 0.64] for prefixes red, crimson, and loud. Right: 3x3 reduced density matrix rho_X whose diagonal holds the same marginal [0.20, 0.16, 0.64] while off-diagonal 0.16 entries preserve shared continuations across apple and siren."
+  >
+    {/* ---- Left: Classical marginal vector ---- */}
+    <text x={mX + cell / 2} y="26" class="head mid">classical marginal P(X)</text>
+    <text x={mX + cell / 2} y="44" class="sub mid">suffixes summed out</text>
+
+    {labels.map((lbl, i) => (
+      <g>
+        <text x={mX - 12} y={mY + i * cell + cell / 2 + 4} class="row-lbl end">{lbl}</text>
+        <rect
+          x={mX}
+          y={mY + i * cell}
+          width={cell}
+          height={cell}
+          class="cell diag"
+        />
+        <text x={mX + cell / 2} y={mY + i * cell + cell / 2 + 5} class="val diag-val mid">
+          {marginal[i]}
+        </text>
+      </g>
+    ))}
+
+    <text x={mX + cell / 2} y={mY + 3 * cell + 26} class="note mid">
+      H(X) = 0.90 nats
+    </text>
+
+    {/* Arrow between panels */}
+    <line x1="212" y1={mY + 1.5 * cell} x2="294" y2={mY + 1.5 * cell} class="arrow-line" />
+    <polygon points="294,146 302,150 294,154" fill="var(--text-muted)" />
+    <text x="256" y={mY + 1.5 * cell - 10} class="sub mid">lift to |ψ⟩</text>
+    <text x="256" y={mY + 1.5 * cell + 18} class="sub mid">take Tr_Y</text>
+
+    {/* ---- Right: 3x3 Reduced Density Matrix ---- */}
+    <text x={rX + 1.5 * cell} y="26" class="head mid">reduced density matrix ρ_X</text>
+    <text x={rX + 1.5 * cell} y="44" class="sub mid">diagonal = P(X) · off-diag = overlap</text>
+
+    {labels.map((lbl, j) => (
+      <text x={rX + j * cell + cell / 2} y={rY - 8} class="col-lbl mid">{lbl}</text>
+    ))}
+
+    {labels.map((lbl, i) => (
+      <g>
+        <text x={rX - 12} y={rY + i * cell + cell / 2 + 4} class="row-lbl end">{lbl}</text>
+        {labels.map((_, j) => {
+          const isDiag = i === j;
+          const isNonZeroOff = !isDiag && rho[i][j] !== '0.00';
+          return (
+            <g>
+              <rect
+                x={rX + j * cell}
+                y={rY + i * cell}
+                width={cell}
+                height={cell}
+                class={`cell ${isDiag ? 'diag' : isNonZeroOff ? 'off' : 'zero'}`}
+              />
+              <text
+                x={rX + j * cell + cell / 2}
+                y={rY + i * cell + cell / 2 + 5}
+                class={`val mid ${isDiag ? 'diag-val' : isNonZeroOff ? 'off-val' : 'zero-val'}`}
+              >
+                {rho[i][j]}
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    ))}
+
+    <text x={rX + 1.5 * cell} y={rY + 3 * cell + 26} class="note mid">
+      rank 2 · S(ρ_X) = 0.61 nats
+    </text>
+  </svg>
+  <figcaption>
+    Same corpus, two summaries of the prefix. Classical marginalization leaves a 3-entry vector and discards how prefixes couple to suffixes. The reduced density matrix keeps P(X) on its diagonal (blue) and stores shared-suffix overlaps off the diagonal (rose): “red” couples to both “crimson” (via “apple”) and “loud” (via “siren”), while “crimson” and “loud” share zero continuations.
+  </figcaption>
+</figure>
+
+<style>
+  .rdm-fig {
+    margin: 2.2rem 0 2.4rem;
+  }
+  .fig {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .fig text {
+    font-family: var(--font-jetbrains);
+  }
+  .head {
+    font-size: 11.5px;
+    font-weight: 500;
+    fill: var(--text);
+  }
+  .sub {
+    font-size: 10px;
+    fill: var(--text-muted);
+  }
+  .row-lbl,
+  .col-lbl {
+    font-size: 10.5px;
+    fill: var(--text-dim);
+  }
+  .note {
+    font-size: 10.5px;
+    fill: var(--text-muted);
+  }
+  .val {
+    font-size: 12.5px;
+  }
+  .cell {
+    stroke: var(--border);
+    stroke-width: 1.2;
+  }
+  .cell.diag {
+    fill: color-mix(in srgb, var(--viz-blue) 14%, transparent);
+  }
+  .cell.off {
+    fill: color-mix(in srgb, var(--viz-rose) 14%, transparent);
+  }
+  .cell.zero {
+    fill: transparent;
+  }
+  .diag-val {
+    fill: var(--viz-blue);
+    font-weight: 600;
+  }
+  .off-val {
+    fill: var(--viz-rose);
+    font-weight: 600;
+  }
+  .zero-val {
+    fill: var(--text-muted);
+    opacity: 0.55;
+  }
+  .arrow-line {
+    stroke: var(--text-muted);
+    stroke-width: 1.3;
+  }
+  .mid {
+    text-anchor: middle;
+  }
+  .end {
+    text-anchor: end;
+  }
+  figcaption {
+    font-family: var(--font-jetbrains);
+    font-size: 0.72rem;
+    line-height: 1.55;
+    color: var(--text-muted);
+    max-width: 36rem;
+    margin: 0.6rem auto 0;
+    text-align: center;
+  }
+</style>
