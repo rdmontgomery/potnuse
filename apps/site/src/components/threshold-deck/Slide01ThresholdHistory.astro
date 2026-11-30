@@ -1,0 +1,216 @@
+---
+/**
+ * Slide 1: Before model.predict() — Thresholds & 1940s Radar (ROC).
+ * Bare visual only; zero narration prose on the slide.
+ */
+import '@/components/haze-deck/pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 't1', showSteps = true } = Astro.props;
+
+const xL = 170;
+const xR = 950;
+const yBase = 426;
+const plotH = 130;
+
+const gauss = (x: number, mu: number, sigma: number) =>
+  Math.exp(-0.5 * ((x - mu) / sigma) ** 2);
+
+const N = 80;
+const xMin = 0;
+const xMax = 10;
+const sx = (v: number) => +(xL + ((v - xMin) / (xMax - xMin)) * (xR - xL)).toFixed(2);
+const sy = (g: number) => +(yBase - g * plotH).toFixed(2);
+
+const makeCurve = (mu: number, sigma: number) =>
+  Array.from({ length: N + 1 }, (_, i) => {
+    const v = xMin + (i / N) * (xMax - xMin);
+    return `${i === 0 ? 'M' : 'L'}${sx(v)} ${sy(gauss(v, mu, sigma))}`;
+  }).join(' ');
+
+const noisePath = makeCurve(3.6, 1.15);
+const signalPath = makeCurve(6.4, 1.15);
+const cutV = 4.6;
+const cutX = sx(cutV);
+
+const faPts: string[] = [`M${cutX} ${yBase}`];
+for (let i = 0; i <= 40; i++) {
+  const v = cutV + (i / 40) * (xMax - cutV);
+  faPts.push(`L${sx(v)} ${sy(gauss(v, 3.6, 1.15))}`);
+}
+faPts.push(`L${sx(xMax)} ${yBase} Z`);
+const faArea = faPts.join(' ');
+
+const stepLabels = ['1. rand()', '2. 1940s radar'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="1"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Top: if rand() < 0.1. Bottom: 1940s radar ROC curves for birds and bombers separated by a vertical threshold line."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#b91c1c" stroke-width="0.9" stroke-opacity="0.52" />
+      </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    <g data-step="0">
+      <rect
+        x="290"
+        y="46"
+        width="540"
+        height="96"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.6"
+      />
+      <text x="560" y="106" class="code" font-size="34" font-weight="700" text-anchor="middle">
+        if rand() &lt; 0.1:
+      </text>
+      <text x="560" y="176" font-size="16" fill="#525252" text-anchor="middle">
+        canary · sampling · feature flag · retry jitter
+      </text>
+    </g>
+
+    <g data-step="1">
+      <line x1="120" y1="204" x2="1000" y2="204" stroke="#d4d4d4" stroke-width="1" />
+
+      <text x="170" y="234" font-size="15.5" font-weight="700" fill="#000000">
+        1940s radar · Receiver Operating Characteristic (ROC)
+      </text>
+
+      <line
+        x1={xL - 10}
+        y1={yBase}
+        x2={xR + 22}
+        y2={yBase}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <text x={xR + 14} y={yBase + 24} class="axis-label" text-anchor="end">
+        receiver signal
+      </text>
+
+      <path d={faArea} fill={`url(#${idPrefix}-hatch-red)`} stroke="none" />
+      <path d={noisePath} fill="none" stroke="#525252" stroke-width="1.8" />
+      <path d={signalPath} fill="none" stroke="#1a3673" stroke-width="2.1" />
+
+      <text x={sx(3.6)} y={sy(1.0) - 10} font-size="15.5" fill="#525252" text-anchor="middle">
+        birds
+      </text>
+      <text x={sx(6.4)} y={sy(1.0) - 10} font-size="15.5" font-weight="700" class="annot-blue" text-anchor="middle">
+        bombers
+      </text>
+
+      <line
+        x1={cutX}
+        y1="252"
+        x2={cutX}
+        y2={yBase + 6}
+        stroke="#b91c1c"
+        stroke-width="2"
+        stroke-dasharray="5 3.5"
+      />
+      <text x={cutX} y={yBase + 24} font-size="15" font-weight="700" class="annot-red" text-anchor="middle">
+        threshold
+      </text>
+
+      <text x={cutX - 12} y="264" font-size="14" fill="#525252" text-anchor="end">
+        ← ignore
+      </text>
+      <text x={cutX + 12} y="264" font-size="14" font-weight="700" class="annot-red" text-anchor="start">
+        scramble →
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

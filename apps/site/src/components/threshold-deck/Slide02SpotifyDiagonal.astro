@@ -1,0 +1,372 @@
+---
+/**
+ * Slide 2 (Act I): The Diagonal — Spotify.
+ * Bare reliability diagram + equation + step-by-step walk through Spotify's
+ * 4 shuffle eras (each click adds one move on the plot and one row in the table).
+ *
+ *   step 0: Diagonal + P(Y = 1 | score = p) = p
+ *   step 1: pre-2014 — Fisher-Yates on the diagonal + Row 1
+ *   step 2: 2014     — drops off the diagonal + Row 2
+ *   step 3: 2020     — snaps back up to uniform (Mersenne Twister) + Row 3
+ *   step 4: Nov 2025 — drops back off ("Fewer Repeats" + uniform toggle) + Row 4
+ */
+import '@/components/haze-deck/pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 't2', showSteps = true } = Astro.props;
+
+const xL = 140;
+const xR = 520;
+const yTop = 44;
+const yBot = 424;
+const plotW = xR - xL;
+const plotH = yBot - yTop;
+
+const X = (p: number) => +(xL + p * plotW).toFixed(2);
+const Y = (v: number) => +(yBot - v * plotH).toFixed(2);
+
+const ticks = [0, 0.25, 0.5, 0.75, 1];
+const stepLabels = ['1. Diagonal', '2. pre-2014', '3. 2014', '4. 2020', '5. Nov 2025'];
+
+const rows = [
+  { step: 1, year: 'pre-2014', mode: 'Fisher–Yates (uniform)', note: 'artist repeats', isUniform: true },
+  { step: 2, year: '2014', mode: 'spread artists apart', note: 'missed tracks', isUniform: false },
+  { step: 3, year: '2020', mode: 'Mersenne Twister (uniform)', note: 'artist repeats', isUniform: true },
+  { step: 4, year: 'Nov 2025', mode: 'Fewer Repeats', note: '+ uniform toggle', isUniform: false },
+];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="4"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Step-by-step reliability diagram of Spotify Shuffle: pre-2014 Fisher-Yates on the diagonal, 2014 drop below the diagonal, 2020 return to uniform Mersenne Twister, and November 2025 drop back below with Fewer Repeats."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Bare reliability axes + 45° diagonal + equation
+       ============================================================ */}
+    <g data-step="0">
+      <line x1={xL} y1={yTop} x2={xR} y2={yTop} class="guide" />
+      <line x1={xR} y1={yTop} x2={xR} y2={yBot} class="guide" />
+
+      <line
+        x1={xL - 8}
+        y1={yBot}
+        x2={xR + 20}
+        y2={yBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={xL}
+        y1={yBot + 8}
+        x2={xL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {ticks.map((t) => (
+        <g>
+          <line x1={X(t)} y1={yBot} x2={X(t)} y2={yBot + 5} class="tick" />
+          <text x={X(t)} y={yBot + 22} class="tick-label" text-anchor="middle">
+            {t === 0 || t === 1 ? String(t) : t.toFixed(2).replace(/0$/, '')}
+          </text>
+          <line x1={xL - 5} y1={Y(t)} x2={xL} y2={Y(t)} class="tick" />
+          <text x={xL - 10} y={Y(t) + 4.5} class="tick-label" text-anchor="end">
+            {`${Math.round(t * 100)}%`}
+          </text>
+        </g>
+      ))}
+
+      <text x={(xL + xR) / 2} y="468" class="axis-label" text-anchor="middle">
+        stated <tspan class="math">p</tspan>
+      </text>
+      <text
+        x="68"
+        y={(yTop + yBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 68 ${(yTop + yBot) / 2})`}
+      >
+        observed frequency
+      </text>
+
+      <line
+        x1={X(0)}
+        y1={Y(0)}
+        x2={X(1)}
+        y2={Y(1)}
+        stroke="#1a3673"
+        stroke-width="1.65"
+        stroke-dasharray="6 4.5"
+      />
+      <text
+        x={X(0.24)}
+        y={Y(0.29)}
+        font-size="14.5"
+        class="annot-blue"
+        text-anchor="middle"
+        transform={`rotate(-45 ${X(0.24)} ${Y(0.29)})`}
+      >
+        <tspan class="math">y</tspan> = <tspan class="math">x</tspan>
+      </text>
+
+      <rect
+        x="580"
+        y="64"
+        width="488"
+        height="76"
+        fill="#1a3673"
+        fill-opacity="0.06"
+        stroke="#1a3673"
+        stroke-width="1.5"
+      />
+      <text x="824" y="111" font-size="25" font-weight="700" class="annot-blue" text-anchor="middle">
+        <tspan class="math">P</tspan>(<tspan class="math">Y</tspan> = 1 | score = <tspan class="math">p</tspan>) = <tspan class="math">p</tspan>
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 1: pre-2014 Fisher-Yates on the diagonal + Table frame + Row 1
+       ============================================================ */}
+    <g data-step="1">
+      <circle
+        cx={X(0.5)}
+        cy={Y(0.5)}
+        r="12"
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="1.25"
+        stroke-opacity="0.45"
+      />
+      <circle
+        cx={X(0.5)}
+        cy={Y(0.5)}
+        r="6.2"
+        fill="#1a3673"
+        stroke="#ffffff"
+        stroke-width="1.6"
+      />
+      <text x={X(0.5) + 18} y={Y(0.5) + 5} font-size="15.5" font-weight="700" class="annot-blue" text-anchor="start">
+        uniform shuffle
+      </text>
+
+      {/* Table shell */}
+      <rect
+        x="580"
+        y="176"
+        width="488"
+        height="226"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.35"
+      />
+      <text x="600" y="206" font-size="15.5" font-weight="700" fill="#000000">
+        Spotify Shuffle
+      </text>
+      <line x1="580" y1="220" x2="1068" y2="220" stroke="#d4d4d4" stroke-width="1" />
+    </g>
+
+    {/* ============================================================
+        STEP 2: 2014 — straight red arrow down off the diagonal
+       ============================================================ */}
+    <g data-step="2">
+      <path
+        d={`M ${X(0.5) - 8} ${Y(0.46)} L ${X(0.5) - 8} ${Y(0.185)}`}
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="1.85"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+      <text x={X(0.5) - 18} y={Y(0.32) + 4} font-size="13" font-weight="700" class="annot-red" text-anchor="end">
+        2014
+      </text>
+
+      <circle
+        cx={X(0.5)}
+        cy={Y(0.14)}
+        r="11"
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="1.25"
+        stroke-opacity="0.45"
+      />
+      <circle
+        cx={X(0.5)}
+        cy={Y(0.14)}
+        r="6"
+        fill="#b91c1c"
+        stroke="#ffffff"
+        stroke-width="1.5"
+      />
+      <text x={X(0.5) + 18} y={Y(0.14) + 5} font-size="15" font-weight="700" class="annot-red" text-anchor="start">
+        less random
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 3: 2020 — dashed blue arrow back up onto the diagonal
+       ============================================================ */}
+    <g data-step="3">
+      <path
+        d={`M ${X(0.5) + 8} ${Y(0.185)} L ${X(0.5) + 8} ${Y(0.46)}`}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="1.65"
+        stroke-dasharray="4 3"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+      <text x={X(0.5) + 18} y={Y(0.32) + 4} font-size="13" font-weight="700" class="annot-blue" text-anchor="start">
+        2020
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 4: Nov 2025 — curved red arc looping back down off the diagonal
+       ============================================================ */}
+    <g data-step="4">
+      <path
+        d={`M ${X(0.5) + 12} ${Y(0.47)} Q ${X(0.5) + 116} ${Y(0.32)} ${X(0.5) + 14} ${Y(0.165)}`}
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="1.85"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+      <text x={X(0.5) + 74} y={Y(0.32) + 4} font-size="13" font-weight="700" class="annot-red" text-anchor="start">
+        Nov 2025
+      </text>
+    </g>
+
+    {/* ============================================================
+        Synchronized table rows (Step 1, 2, 3, 4)
+       ============================================================ */}
+    {rows.map((r, i) => {
+      const y = 252 + i * 44;
+      return (
+        <g data-step={String(r.step)}>
+          {i > 0 && (
+            <line x1="600" y1={y - 26} x2="1048" y2={y - 26} stroke="#eeeeee" stroke-width="1" />
+          )}
+          <circle cx="606" cy={y - 5} r="4" fill={r.isUniform ? '#1a3673' : '#b91c1c'} />
+          <text x="620" y={y} font-size="14" font-weight="700" fill="#000000">
+            {r.year}
+          </text>
+          <text x="702" y={y} font-size="14" class={r.isUniform ? 'annot-blue' : 'annot-red'}>
+            {r.mode}
+          </text>
+          <text x="1048" y={y} font-size="13" fill="#525252" text-anchor="end">
+            {r.note}
+          </text>
+        </g>
+      );
+    })}
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

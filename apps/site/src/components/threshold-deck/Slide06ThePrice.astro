@@ -1,0 +1,321 @@
+---
+/**
+ * Slide 6: The Threshold Equation — t = C_FP / (C_FP + C_FN).
+ * Bare reliability diagram + formula + horizontal vs vertical ownership. Zero narration.
+ */
+import '@/components/haze-deck/pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 't6', showSteps = true } = Astro.props;
+
+const xL = 140;
+const xR = 520;
+const yTop = 44;
+const yBot = 424;
+const plotW = xR - xL;
+const plotH = yBot - yTop;
+
+const X = (p: number) => +(xL + p * plotW).toFixed(2);
+const Y = (v: number) => +(yBot - v * plotH).toFixed(2);
+
+const ticks = [0, 0.25, 0.5, 0.75, 1];
+const tVal = 0.65;
+
+const sagPts: Array<[number, number]> = [
+  [0.0, 0.0],
+  [0.15, 0.11],
+  [0.30, 0.20],
+  [0.45, 0.28],
+  [0.60, 0.37],
+  [0.75, 0.49],
+  [0.90, 0.68],
+  [1.0, 1.0],
+];
+const sagPath = sagPts.map(([p, v], i) => `${i === 0 ? 'M' : 'L'}${X(p)} ${Y(v)}`).join(' ');
+
+const stepLabels = ['1. t', '2. Move t', '3. Fix curve'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="2"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Reliability diagram on the diagonal with vertical threshold t = C_FP / (C_FP + C_FN), contrasting horizontal threshold changes with vertical calibration."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    <g data-step="0">
+      <rect
+        x={X(tVal)}
+        y={yTop}
+        width={X(1) - X(tVal)}
+        height={plotH}
+        fill="#1a3673"
+        fill-opacity="0.06"
+      />
+
+      <line x1={xL} y1={yTop} x2={xR} y2={yTop} class="guide" />
+      <line x1={xR} y1={yTop} x2={xR} y2={yBot} class="guide" />
+
+      <line
+        x1={xL - 8}
+        y1={yBot}
+        x2={xR + 20}
+        y2={yBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={xL}
+        y1={yBot + 8}
+        x2={xL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {ticks.map((t) => (
+        <g>
+          <line x1={X(t)} y1={yBot} x2={X(t)} y2={yBot + 5} class="tick" />
+          <text x={X(t)} y={yBot + 22} class="tick-label" text-anchor="middle">
+            {t === 0 || t === 1 ? String(t) : t.toFixed(2).replace(/0$/, '')}
+          </text>
+          <line x1={xL - 5} y1={Y(t)} x2={xL} y2={Y(t)} class="tick" />
+          <text x={xL - 10} y={Y(t) + 4.5} class="tick-label" text-anchor="end">
+            {`${Math.round(t * 100)}%`}
+          </text>
+        </g>
+      ))}
+
+      <text x={(xL + xR) / 2} y="468" class="axis-label" text-anchor="middle">
+        stated <tspan class="math">p</tspan>
+      </text>
+      <text
+        x="68"
+        y={(yTop + yBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 68 ${(yTop + yBot) / 2})`}
+      >
+        observed frequency
+      </text>
+
+      <line x1={X(0)} y1={Y(0)} x2={X(1)} y2={Y(1)} stroke="#1a3673" stroke-width="2.2" />
+
+      <line x1={X(tVal)} y1={yTop - 6} x2={X(tVal)} y2={yBot} stroke="#000000" stroke-width="2.1" />
+      <text x={X(tVal)} y={yTop - 14} font-size="18" font-weight="700" text-anchor="middle">
+        <tspan class="math">t</tspan>
+      </text>
+
+      <text x={X(0.32)} y={yTop + 26} font-size="14" fill="#525252" text-anchor="middle">
+        skip (<tspan class="math">p</tspan> &lt; <tspan class="math">t</tspan>)
+      </text>
+      <text x={X(0.825)} y={yTop + 26} font-size="14" font-weight="700" class="annot-blue" text-anchor="middle">
+        act (<tspan class="math">p</tspan> ≥ <tspan class="math">t</tspan>)
+      </text>
+
+      {/* Bare equation box */}
+      <rect
+        x="580"
+        y="56"
+        width="488"
+        height="118"
+        fill="#1a3673"
+        fill-opacity="0.06"
+        stroke="#1a3673"
+        stroke-width="1.6"
+      />
+
+      <text x="712" y="123" font-size="28" font-weight="700" class="annot-blue" text-anchor="end">
+        <tspan class="math">t</tspan> =
+      </text>
+      <text x="846" y="101" font-size="25" font-weight="700" class="annot-blue" text-anchor="middle">
+        <tspan class="math">C</tspan><tspan dy="5" font-size="15">FP</tspan>
+      </text>
+      <line x1="734" y1="114" x2="958" y2="114" stroke="#1a3673" stroke-width="1.8" />
+      <text x="846" y="143" font-size="25" font-weight="700" class="annot-blue" text-anchor="middle">
+        <tspan class="math">C</tspan><tspan dy="5" font-size="15">FP</tspan><tspan dy="-5"> + </tspan><tspan class="math">C</tspan><tspan dy="5" font-size="15">FN</tspan>
+      </text>
+    </g>
+
+    <g data-step="1">
+      <line
+        x1={X(tVal) - 8}
+        y1={Y(0.84)}
+        x2={X(tVal) - 52}
+        y2={Y(0.84)}
+        stroke="#000000"
+        stroke-width="1.65"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={X(tVal) + 8}
+        y1={Y(0.84)}
+        x2={X(tVal) + 52}
+        y2={Y(0.84)}
+        stroke="#000000"
+        stroke-width="1.65"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      <rect
+        x="580"
+        y="204"
+        width="488"
+        height="84"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.45"
+      />
+      <text x="602" y="238" font-size="17" font-weight="700" fill="#000000">
+        ← Move <tspan class="math">t</tspan> →
+      </text>
+      <text x="1046" y="238" font-size="14.5" font-weight="700" class="annot-blue" text-anchor="end">
+        Product
+      </text>
+      <text x="602" y="268" font-size="14.5" fill="#525252">
+        costs · review capacity
+      </text>
+    </g>
+
+    <g data-step="2">
+      <path d={sagPath} fill="none" stroke="#b91c1c" stroke-width="2.1" stroke-dasharray="5 3.5" />
+
+      <line
+        x1={X(0.45)}
+        y1={Y(0.295)}
+        x2={X(0.45)}
+        y2={Y(0.425)}
+        stroke="#b91c1c"
+        stroke-width="1.6"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+      <line
+        x1={X(0.75)}
+        y1={Y(0.505)}
+        x2={X(0.75)}
+        y2={Y(0.725)}
+        stroke="#b91c1c"
+        stroke-width="1.6"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+
+      <rect
+        x="580"
+        y="314"
+        width="488"
+        height="100"
+        fill="#b91c1c"
+        fill-opacity="0.05"
+        stroke="#b91c1c"
+        stroke-width="1.45"
+      />
+      <text x="602" y="346" font-size="17" font-weight="700" class="annot-red">
+        ↑ Fix the curve
+      </text>
+      <text x="1046" y="346" font-size="14.5" font-weight="700" class="annot-red" text-anchor="end">
+        ML
+      </text>
+      <text x="602" y="376" font-size="14.5" fill="#525252">
+        calibrate — off diagonal
+      </text>
+      <text x="602" y="398" font-size="14.5" fill="#525252">
+        retrain — classes overlap
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

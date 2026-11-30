@@ -1,0 +1,279 @@
+---
+title: boltzmann and born
+date: 2026-11-25
+state: seedling
+toc: true
+tldr: "The physics hiding inside softmax, cross-entropy, weight decay, and diffusion models is not quantum mechanics — it is 1870s classical statistical mechanics, and line for line the identities are exact. Quantum mechanics starts where probabilities stop being added in ℓ₁ and start being squared in ℓ₂, letting amplitudes cancel. Once you throw out the bad metaphors, three classical ML tools built on genuine quantum math — Born machines, density-matrix density estimators, and reduced density matrices for sequences — turn out to be real, runnable on ordinary GPUs, and surprisingly underexplored."
+connects: [enjoy-your-logits, thresholds, confidence-has-a-temperature, what-jev-is-selling, probability-you-can-count-on]
+tags: [statistical-mechanics, quantum-mechanics, calibration, logits, tensor-networks, density-matrices, machine-learning]
+description: Exact statistical mechanics inside every classifier, why softmax is Boltzmann rather than Schrödinger, and the three places where genuine quantum-mechanical math still has open territory in classical ML.
+---
+
+import 'katex/dist/katex.min.css';
+import Gloss from '@/components/Gloss.astro';
+import Marginal from '@/components/Marginal.astro';
+import Pull from '@/components/Pull.astro';
+
+import L1vsL2 from '@/components/boltzmann-born/L1vsL2.astro';
+import ReducedDensity from '@/components/boltzmann-born/ReducedDensity.astro';
+
+Every few weeks someone who knows some machine learning and remembers some undergraduate physics reaches for the same metaphor: *a language model's next-token distribution is a quantum superposition of words, and sampling collapses the wavefunction.*
+
+No, it isn't.
+
+A probability vector over tokens is a coin inside a closed hand. Before you open your hand, you describe your ignorance with nonnegative numbers that sum to $$1$$. When you sample a token, nothing collapses — you just opened your hand. There is no complex phase, no $$\sqrt{-1}$$, and no interference between paths. Calling a probability distribution "quantum" because quantum mechanics also outputs probabilities is like calling a grocery receipt "quantum" because it has numbers on it.
+
+The physics that *is* sitting inside your classifier is **1870s classical statistical mechanics** — Boltzmann, Gibbs, and later Jaynes. Unlike the wavefunction-collapse metaphor, the link to statistical mechanics is not an analogy. Line for line, derivative for derivative, `torch.softmax` and `F.cross_entropy` are the exact equations physicists use for a system in thermal contact with a heat bath.
+
+Once you internalize that — and see cleanly where statistical mechanics stops — a much more interesting question opens up. Drop the wishy-washy metaphors and drop the quantum-hardware hype: **is there anywhere in ordinary, classical machine learning where the actual mathematics of quantum mechanics — signed or complex amplitudes, interference, density operators, partial traces — buys you something classical probability genuinely cannot?**
+
+There is. Three concrete ideas, all running on ordinary classical hardware, all backed by real theorems, and most still wide open in applied ML. Let's get the statistical mechanics down cold first so the boundary is unmistakable, and then cross it on purpose.
+
+---
+
+### softmax is boltzmann
+
+Start with the two lines sitting at the end of almost every classifier ever built, from logistic regression on a CSV to a frontier transformer picking one token out of 100,000:
+
+```python
+probs = torch.softmax(logits / T, dim=-1)
+loss  = -torch.log(probs[target])  # cross-entropy
+```
+
+Why an exponential? Not because someone in 1958 happened to like `exp()`. Ask the question E. T. Jaynes (1957) asked: you have discrete states $$i$$ with energies $$E_i$$, you know the average energy $$\sum_i p_i E_i = \bar{E}$$, and you want the least-committal probability distribution consistent with that constraint — the one that maximizes Shannon entropy $$H(p) = -\sum_i p_i \ln p_i$$ subject to $$\sum_i p_i = 1$$ and $$\sum_i p_i E_i = \bar{E}$$.
+
+Write the Lagrangian with multipliers $$\alpha$$ and $$\beta$$:
+
+$$\mathcal{L} = -\sum_i p_i \ln p_i - \alpha\!\left(\sum_i p_i - 1\right) - \beta\!\left(\sum_i p_i E_i - \bar{E}\right)$$
+
+Differentiate with respect to $$p_i$$ and set to zero:
+
+$$-\ln p_i - 1 - \alpha - \beta E_i = 0 \qquad \Longrightarrow \qquad p_i = \frac{e^{-\beta E_i}}{Z}, \qquad Z = \sum_j e^{-\beta E_j}$$
+
+That is Ludwig Boltzmann's 1877 distribution, where $$\beta = 1 / k_B T$$ is inverse temperature. Set $$k_B = 1$$ and call negative energy the **logit**, $$z_i = -E_i$$. You are looking at `torch.softmax(logits / T, dim=-1)`. High logit means low energy — a state the system prefers to sit in. High $$T$$ flattens the distribution toward uniform; $$T \to 0$$ freezes all probability mass onto the lowest-energy state (`argmax`).
+
+In ML, people treat the denominator $$Z = \sum_j e^{z_j}$$ as housekeeping — an annoying sum you compute with the log-sum-exp trick so `exp()` doesn't overflow float16. In statistical mechanics, $$Z$$ is the **partition function**, and its logarithm is the master generating function of the entire system. Setting $$T = 1$$:
+
+$$\ln Z(z) = \ln \sum_j e^{z_j} = \texttt{torch.logsumexp(logits, dim=-1)}$$
+
+In physics, $$-T \ln Z$$ is the **Helmholtz free energy** $$F$$. You already compute $$\ln Z$$ on every training step, because cross-entropy loss is:
+
+$$\ell(z, y) = -\ln p_y = -z_y + \ln Z(z)$$
+
+Now take two derivatives of $$\ln Z$$. Don't skip this algebra — it is the spine of the whole subject. First derivative with respect to logit $$z_i$$:
+
+$$\frac{\partial \ln Z}{\partial z_i} = \frac{e^{z_i}}{\sum_j e^{z_j}} = p_i = \langle y_i \rangle$$
+
+The derivative of `logsumexp` is `softmax` — the expected occupation of state $$i$$. That is why the gradient of cross-entropy with respect to the logits collapses to a single subtraction:
+
+$$\frac{\partial \ell}{\partial z_i} = \frac{\partial}{\partial z_i}\bigl(-z_y + \ln Z(z)\bigr) = p_i - \mathbf{1}[i = y]$$
+
+<Marginal>For logistic regression, $$z = w^\top x + b$$. Because the intercept $$b$$ adds equally to every training example, setting $$\partial (\sum_n \ell_n) / \partial b = 0$$ forces $$\sum_n p_n = \sum_n y_n$$. That is why unpenalized (or intercept-unpenalized) logistic regression is calibrated in the large on its training rows automatically — and in Jaynes's formulation, setting $$\partial \ln Z / \partial \lambda = \text{empirical mean}$$ is literally how you solve for a maximum-entropy parameter.</Marginal>
+
+Now differentiate a second time:
+
+$$\frac{\partial^2 \ln Z}{\partial z_i \, \partial z_j} = \frac{\partial p_i}{\partial z_j} = p_i(\delta_{ij} - p_j) = \operatorname{Cov}(y_i, y_j)$$
+
+For a binary classifier ($$p = \sigma(z)$$, $$\ln Z(z) = \ln(1 + e^z) = \texttt{F.softplus(z)}$$), the first derivative is $$p$$ and the second derivative is $$p(1 - p) = \operatorname{Var}(y)$$.
+
+Look at what that second identity says. The left-hand side, $$\partial p_i / \partial z_j$$, is a **susceptibility**: how much the model's output probability moves when you nudge an input logit. The right-hand side is the **variance** of the outcome at that point. They are the exact same number. Right at the decision boundary ($$z = 0, p = 0.5$$), variance peaks at $$1/4$$ and probabilities are maximally sensitive to tiny perturbations. Out in the tails ($$p = 0.999$$), variance vanishes and nudging the logit barely shifts $$p$$. Physicists call this the **fluctuation–dissipation theorem**: how strongly a system responds to an external push is set by how much it fluctuates on its own.
+
+Add one more number. When a binary classifier is miscalibrated, **Platt scaling** fits two parameters — a slope $$a$$ and an intercept $$b$$ — on held-out labels:
+
+$$p_{\text{cal}} = \sigma(a z + b) = \frac{1}{1 + e^{-(a z + b)}}$$
+
+Write $$a = 1/T$$ and $$b = \mu / T$$, and remember $$z = -E$$:
+
+$$p_{\text{cal}} = \frac{1}{1 + e^{(E - \mu)/T}}$$
+
+That is the **Fermi–Dirac distribution** of a single fermion level in the grand canonical ensemble. Temperature $$T = 1/a$$ rescales the energies without changing which state is lower, which is why overconfidence (running cold, $$T < 1$$) never changes a single rank and is invisible to AUC and accuracy at $$0.5$$. The **chemical potential** $$\mu = bT$$ sets the overall occupation rate. When the base rate shifts in production — say a storm hits and the fraction of real disaster reports jumps from $$\pi_1$$ to $$\pi'_1$$ while each class still looks the same — Bayes' rule shifts every true log-odds by a constant $$\Delta \mu = \ln\frac{\pi'_1 \pi_0}{\pi_1 \pi'_0}$$. Correcting for label shift is literally adjusting the chemical potential.
+
+```python
+# Exact dictionary — not metaphors:
+E   = -logits                        # state energies
+lnZ = torch.logsumexp(-E / T, -1)    # -F / T  (log-partition / free energy)
+p   = torch.softmax(-E / T, -1)      # d(lnZ)/d(logits)   = mean occupation
+var = p * (1 - p)                    # d²(lnZ)/d(logits)² = susceptibility
+# Binary Platt scaling: sigmoid(a*z + b) == Fermi-Dirac with T = 1/a, mu = b*T
+```
+
+---
+
+### phase transitions, ergodicity, and wick rotation
+
+Once that dictionary is in your head, three recurring production headaches turn out to be textbook statistical physics:
+
+1. **Overfitting a linear head is a zero-temperature phase transition.** Put a linear classifier $$z = w^\top x + b$$ on top of a frozen $$d$$-dimensional embedding (say $$d = 768$$). Factor out the weight norm: $$w = \|w\|\, u$$ with $$\|u\| = 1$$. Then $$z = \|w\|(u^\top x + b / \|w\|)$$ — literally $$\|w\|$$ times the signed geometric distance from $$x$$ to the decision hyperplane. So the weight norm is an inverse temperature: $$T_{\text{eff}} = 1 / \|w\|$$. By **Cover's theorem (1965)** — and **Elizabeth Gardner's (1988)** replica calculation of perceptron capacity from spin-glass physics — $$n$$ points in general position in $$\mathbb{R}^d$$ are linearly separable for *random* labels with high probability whenever $$\alpha = n / d < 2$$, with a sharp phase transition at $$\alpha_c = 2$$ as $$d \to \infty$$. On linearly separable data, unpenalized logistic regression has no finite optimum: pushing $$\|w\| \to \infty$$ always lowers training loss, quenching $$T_{\text{eff}} \to 0$$ and slamming test probabilities into $$0$$ and $$1$$. Adding **L2 weight decay** ($$\frac{\lambda}{2}\|w\|^2$$) puts a harmonic confining potential on $$\|w\|$$: the regularizer is literally the heat bath keeping the head warm below $$n = 2d$$.
+2. **Biased review queues break ergodicity.** Calibration is a frequency claim: time averages on tomorrow's traffic match ensemble averages on yesterday's calibration set. That rests on stationarity and ergodicity (or exchangeability for conformal sets). Two things break it: the world shifts out of equilibrium, or *you* trap your labeling loop in one corner of phase space by only reviewing items above your decision threshold. If you only label flagged items, you never sample the unflagged region and your estimated miss rate stays `0.0` forever. Spending 2–3% of your labeling budget uniformly across all traffic, weighted by $$1/\pi$$ (Horvitz–Thompson), restores ergodic sampling across phase space.
+3. **Diffusion models are classical stat mech, even with Schrödinger's name on them.** Start with the free-particle Schrödinger equation and substitute imaginary time $$t = -i\tau$$ (a **Wick rotation**, so $$\partial_t = i\,\partial_\tau$$):
+
+$$i\hbar \frac{\partial \psi}{\partial t} = -\frac{\hbar^2}{2m}\nabla^2 \psi \qquad \xrightarrow{\;\; t = -i\tau \;\;} \qquad \frac{\partial u}{\partial \tau} = \frac{\hbar}{2m}\nabla^2 u$$
+
+Out pops the ordinary heat / diffusion equation. Add drift and you get the **Fokker–Planck equation** governing score-based diffusion models (which maps back to an imaginary-time Schrödinger equation via a similarity transform). Pose the problem of finding the most likely diffusion connecting two densities $$p_0$$ and $$p_1$$ and you get the **Schrödinger Bridge** — posed by Erwin Schrödinger in 1931 as a classical question about Brownian particles, whose solution factors $$p(x, t) = \varphi(x, t)\hat{\varphi}(x, t)$$ into a pair of coupled imaginary-time equations via the Hopf–Cole transform. The algebraic tricks are borrowed from quantum mechanics *because* Wick rotation links the two PDEs — yet diffusion models remain 100% classical statistical mechanics. Rotating $$t \to -i\tau$$ killed the $$\sqrt{-1}$$, and with it all wave interference.
+
+<Pull>Every Boltzmann weight is strictly positive. You can pile probability up, and you can flatten it out, but two terms can never cancel each other to zero.</Pull>
+
+---
+
+### the fork: ℓ₁ versus ℓ₂
+
+So where does quantum mechanics *actually* begin?
+
+Richard Feynman devoted the first chapter of Volume III of the *Feynman Lectures* to one distinction: the split between classical probability and quantum mechanics is not "uncertainty" or "randomness." Both theories are probabilistic. The split is **which norm you normalize in, and when you square**:
+
+- **Classical statistical mechanics ($$\ell_1$$):** Assign every outcome $$x$$ a nonnegative real number $$p(x) \ge 0$$ with $$\sum_x p(x) = 1$$. Alternative pathways add as positive numbers: $$p = p_1 + p_2$$.
+- **Quantum mechanics ($$\ell_2$$, the Born rule):** Assign every outcome $$x$$ a real or complex **amplitude** $$\psi(x)$$ with $$\sum_x |\psi(x)|^2 = 1$$, and only compute probabilities at the end by squaring: $$p(x) = |\psi(x)|^2$$. Alternative pathways add *before* squaring:
+
+$$p = |\psi_1 + \psi_2|^2 = |\psi_1|^2 + |\psi_2|^2 + \underbrace{2\operatorname{Re}(\psi_1^* \psi_2)}_{\text{interference}}$$
+
+That cross-term is the entire difference. Because $$\psi_1$$ and $$\psi_2$$ can carry opposite signs or complex phases, two nonzero terms can cancel to **exact zero** — while the outer square still guarantees $$p(x) \ge 0$$ everywhere.
+
+<L1vsL2 />
+
+Look at the two panels above. Both use the exact same two broad Gaussian basis functions. On the left, any nonnegative mixture $$w_1 p_1(x) + w_2 p_2(x)$$ stays high at $$x = 0.5$$: adding nonnegative bumps can never drop below either bump, so carving a hole between them requires adding much narrower components. On the right, giving one amplitude a minus sign and squaring via the Born rule carves an **exact zero** at $$x = 0.5$$ out of the exact same two broad waves.
+
+Now ask the serious question: **if you take the $$\ell_2$$ Born rule and its linear algebra — signed/complex tensor contractions, density operators, partial traces — and run them on ordinary classical GPUs on classical data, where does the math actually buy you something?**
+
+Here are three concrete places where it does, together with the honest caveats on where standard neural networks still win.
+
+---
+
+### 1. born machines and nonnegative rank
+
+Take an $$n \times n$$ classical probability table over pairs $$(i, j) \in \{1, \dots, n\}^2$$:
+
+$$P_{ij} = \frac{(i - j)^2}{Z}$$
+
+Nothing quantum about this table — every entry is nonnegative, it sums to $$1$$, and the diagonal is zero ($$P_{ii} = 0$$, meaning the two variables never take the same value). Now ask: **how big a hidden state do you need to factorize $$P_{ij}$$?**
+
+1. **Classical HMM / nonnegative factorization ($$\ell_1$$):** Write $$P_{ij} = \sum_{k=1}^r u_k(i)\, v_k(j)$$ with **all $$u_k, v_k \ge 0$$**. The minimum $$r$$ is the **nonnegative rank** $$\operatorname{rank}_+(P)$$. Notice what the zero diagonal forces: for every component $$k$$ and every $$i$$, $$u_k(i)\,v_k(i) = 0$$ — so the set of rows $$R_k$$ where $$u_k > 0$$ and the set of columns $$C_k$$ where $$v_k > 0$$ must be **disjoint**. For any $$i \neq j$$, since $$P_{ij} > 0$$, at least one component $$k$$ must have $$i \in R_k$$ and $$j \in C_k$$, which means $$j \notin R_k$$. So every index $$i \in \{1, \dots, n\}$$ must have a distinct $$r$$-bit fingerprint recording which $$R_k$$'s contain it — forcing $$2^r \ge n$$, or $$r \ge \lceil \log_2 n \rceil$$. As $$n$$ grows, the classical hidden state grows without bound.
+2. **Born machine ($$\ell_2$$):** Drop non-negativity inside the factorization, and square at the end. Define two **2-dimensional** vectors $$a(i) = (i, 1)$$ and $$b(j) = (1, -j)$$. Their dot product is $$\psi(i, j) = a(i) \cdot b(j) = i - j$$. Square it:
+
+$$P_{ij} = \frac{|\psi(i, j)|^2}{Z} = \frac{(i - j)^2}{Z}$$
+
+The Born machine represents the exact same $$n \times n$$ distribution with **hidden dimension $$2$$**, whether $$n = 10$$ or $$n = 10^9$$.
+
+That four-line proof is the miniature version of a deep separation theorem. In **Unsupervised Generative Modeling Using Matrix Product States** (*PRX*, 2018), **Han, Wang, Fan, Wang, and Zhang** (building on Stoudenmire & Schwab 2016) replaced the nonnegative transition matrices of a Hidden Markov Model with a 1D tensor chain of signed or complex amplitudes — a <Gloss def="A 1D tensor network that writes a high-dimensional amplitude tensor as a product of small matrices, one per site. The classical counterpart with strictly nonnegative entries is a Hidden Markov Model.">Matrix Product State</Gloss> (MPS) Born machine — where $$P(x_1, \dots, x_n) = |\psi(x_1, \dots, x_n)|^2 / Z$$. More generally, for mixed states (**Locally Purified States**, LPS), the joint table factorizes as $$P_{xy} = \operatorname{Tr}(A_x B_y)$$ with positive semidefinite (PSD) matrices $$A_x, B_y \succeq 0$$, governed by the **PSD rank** $$\operatorname{rank}_{\mathrm{psd}}(P)$$.
+
+**Glasser, Sweke, Pancotti, Eisert, and Cirac (NeurIPS 2019)** proved that for general discrete distributions, the separation is not merely logarithmic like $$(i - j)^2$$ — there exist classical probability distributions whose PSD rank is **exponentially smaller** than their nonnegative rank, and even switching from real to complex amplitudes can give arbitrarily large parameter reductions.
+
+**The Griffiths sanity check:**
+Why haven't Born machines replaced Transformers? Two reasons. First, a 1D MPS Born machine *does* have a genuine structural superpower: because you can put a 1D tensor train into canonical form, you get an **exact, tractable partition function $$Z$$**, exact arbitrary marginals, and exact autoregressive sampling without MCMC in $$O(n \chi^3)$$ time. That's rare in generative modeling. *Second*, however, Transformers already get unconstrained signed cancellation inside their hidden layers before the final `softmax` — and modern GPUs are built for dense Transformer matmuls, whereas generalizing tensor networks to 2D grids makes exact contraction `#P`-hard. **Where the territory is actually open:** scientific, tabular, and combinatorial problems where you need *exact arbitrary conditionals* $$P(x_A \mid x_B)$$ over any subset of variables (not just fixed left-to-right token order), exact calibrated marginals, and hard zero-probability constraints.
+
+---
+
+### 2. density matrices without a partition function
+
+Leave discrete softmax behind and try to model a **continuous** probability density $$p(x) \ge 0$$ with $$\int p(x)\,dx = 1$$. You immediately hit a fork where both classical options hurt:
+
+- Try a linear model $$f(x) = w^\top \phi(x)$$ in a feature space (Fourier features, orthogonal polynomials, or a kernel). Integrating it is linear and optimization is convex — **except $$w^\top \phi(x)$$ goes negative**, so it isn't a probability density.
+- Enforce non-negativity the Boltzmann way: $$p(x) = \frac{1}{Z(w)} e^{w^\top \phi(x)}$$. Now $$p(x) > 0$$ everywhere — **except $$Z(w) = \int e^{w^\top \phi(x)}\,dx$$ is intractable** in more than a few dimensions, forcing you into MCMC, score matching, or variational approximations.
+
+In **Non-parametric Models for Non-negative Functions** (NeurIPS 2020), **Ulysse Marteau-Ferey, Francis Bach, and Alessandro Rudi** used the quantum density-matrix Born rule to sidestep both halves of the trap. Instead of a parameter *vector* $$w$$, learn a **positive semidefinite operator** $$\rho \succeq 0$$ acting on the feature map $$\phi(x)$$:
+
+$$p_\rho(x) = \phi(x)^\top \rho \, \phi(x) = \operatorname{Tr}\!\bigl(\rho \, \phi(x)\phi(x)^\top\bigr)$$
+
+Check what that buys you all at once:
+
+1. **Non-negativity for free:** Because $$\rho \succeq 0$$, $$\phi(x)^\top \rho \, \phi(x) \ge 0$$ for every $$x$$, with no `exp()` and no clipping.
+2. **Closed-form normalization without a partition function:** Because $$p_\rho(x)$$ is **linear in $$\rho$$**, the integral pulls right through the trace:
+
+$$\int p_\rho(x)\,dx = \operatorname{Tr}\!\left(\rho \int \phi(x)\phi(x)^\top dx\right) = \operatorname{Tr}(\rho \, \Sigma_\phi) = 1$$
+
+If your basis $$\phi(x)$$ is orthonormal ($$\Sigma_\phi = I$$), normalization is literally $$\operatorname{Tr}(\rho) = 1$$ — the defining trace condition of a quantum density matrix.
+3. **Global convexity:** Maximizing log-likelihood $$\sum_n \ln\bigl(\phi(x_n)^\top \rho \, \phi(x_n)\bigr)$$ over $$\rho \succeq 0$$ subject to $$\operatorname{Tr}(\rho\,\Sigma_\phi) = 1$$ is a **convex** optimization problem, and it admits a finite-dimensional representer theorem even in an infinite-dimensional RKHS.
+
+```python
+# Classical Boltzmann density: non-negative via exp(), intractable integral Z(w)
+#   p(x) = exp(w @ phi(x)) / Z(w)
+
+# Quantum Born-rule density: non-negative via rho >= 0 AND linear in rho!
+phi = feature_map(x)                                # [B, d]
+p_x = torch.einsum('bi,ij,bj->b', phi, rho, phi)    # >= 0 everywhere; Tr(rho @ Sigma) = 1
+```
+
+**Two Griffiths caveats to keep you honest:**
+- *Computing $$\Sigma_\phi$$:* For analytic feature maps (Fourier features, Gaussian kernels on $$\mathbb{R}^d$$, spherical harmonics on unit-norm embeddings), $$\Sigma_\phi = \int \phi(x)\phi(x)^\top dx$$ has a closed form. For an arbitrary frozen neural encoder on text or images, you don't integrate over all of English — instead you estimate $$\hat{\Sigma}_\phi = \frac{1}{M}\sum_{m=1}^M \phi(x_m)\phi(x_m)^\top$$ on a background corpus, which turns $$p_\rho(x)$$ into a **normalized density ratio** $$p(x)/q(x)$$ while keeping linearity and non-negativity intact.
+- *Convexity vs. GPU speed:* Optimizing directly over $$\rho \succeq 0$$ (via projected gradient or Frank–Wolfe) is globally convex. If you instead factor $$\rho = L L^\top$$ for fast low-rank SGD on a GPU, you trade convexity in $$L$$ for cheap matrix multiplies while keeping non-negativity and closed-form normalization.
+
+**Where the territory is open:** Calibrated out-of-distribution density ratios on frozen pretrained embeddings, intensity functions for temporal point processes, and continuous probability heads that don't need an intractable partition function. Almost nobody in applied ML has tried swapping energy heads for low-rank PSD Born heads on modern encoders.
+
+---
+
+### 3. reduced density matrices and what marginals lose
+
+In **Modeling Sequences with Quantum States: A Look Under the Hood** (2020), **Tai-Danae Bradley, E. Miles Stoudenmire, and John Terilla** pointed out something concrete about the most routine operation in probability theory: **marginalization**.
+
+Take a tiny corpus of two-word phrases — a joint probability distribution $$P(x, y)$$ over prefixes $$x \in \{\text{red}, \text{crimson}, \text{loud}\}$$ and suffixes $$y \in \{\text{apple}, \text{siren}\}$$:
+
+| prefix $$x$$ | $$P(x, \text{apple})$$ | $$P(x, \text{siren})$$ | classical marginal $$P(x)$$ |
+|---|---:|---:|---:|
+| `red` | 0.16 | 0.04 | **0.20** |
+| `crimson` | 0.16 | 0.00 | **0.16** |
+| `loud` | 0.00 | 0.64 | **0.64** |
+
+Sum out the suffix $$y$$ classically and you get the marginal vector $$P(X) = [0.20, 0.16, 0.64]$$. You know how often each prefix occurs, and you have **erased** every trace of how prefixes couple to suffixes. From $$[0.20, 0.16, 0.64]$$ alone, you cannot tell that `red` and `crimson` both precede `apple`, or that `crimson` and `loud` share nothing.
+
+Now do the quantum move. Embed the joint table into a pure bipartite state $$|\psi\rangle = \sum_{x, y} \sqrt{P(x, y)}\, |x\rangle \otimes |y\rangle$$, so the Born rule $$|\langle x, y | \psi \rangle|^2 = P(x, y)$$ recovers the exact classical distribution. In memory, $$|\psi\rangle$$ is just a $$3 \times 2$$ matrix of square-root probabilities:
+
+$$M = \begin{pmatrix} 0.4 & 0.2 \\ 0.4 & 0 \\ 0 & 0.8 \end{pmatrix}$$
+
+Instead of summing out $$y$$ classically, take the **partial trace** over the suffix to form the <Gloss def="For a bipartite pure state |ψ⟩ with amplitude matrix M, the reduced density matrix ρ_X = Tr_Y(|ψ⟩⟨ψ|) = M Mᵀ describes subsystem X while retaining its entanglement spectrum with subsystem Y.">reduced density matrix</Gloss> $$\rho_X = \operatorname{Tr}_Y(|\psi\rangle\langle\psi|) = M M^\top$$:
+
+$$\rho_X = M M^\top = \begin{pmatrix} \mathbf{0.20} & 0.16 & 0.16 \\ 0.16 & \mathbf{0.16} & 0.00 \\ 0.16 & 0.00 & \mathbf{0.64} \end{pmatrix}$$
+
+<ReducedDensity />
+
+Zero mysticism — check every entry in three lines of NumPy:
+
+```python
+import numpy as np
+M = np.array([[0.4, 0.2], [0.4, 0.0], [0.0, 0.8]])  # sqrt(P(x, y))
+rho_X = M @ M.T                                     # reduced density matrix
+eigvals = np.linalg.eigvalsh(rho_X)                 # [0.0, 0.3030, 0.6970]
+```
+
+Read off what $$\rho_X$$ actually stores:
+
+- **On the diagonal:** $$(\rho_X)_{x,x} = \sum_y P(x, y) = P(x) = [0.20, 0.16, 0.64]$$. The entire classical marginal is preserved intact.
+- **Off the diagonal:** $$(\rho_X)_{x,x'} = \sum_y \sqrt{P(x, y)\,P(x', y)}$$ — the unnormalized Bhattacharyya overlap between the continuation distributions of prefixes $$x$$ and $$x'$$. `red` couples to `crimson` ($$0.16$$, via `apple`) and to `loud` ($$0.16$$, via `siren`), while `crimson` and `loud` sit at $$0.00$$.
+- **In the spectrum:** $$\rho_X$$ has eigenvalues $$[0.697, 0.303, 0]$$ — rank $$2$$, not $$3$$ — and its **von Neumann entropy** $$S(\rho_X) = -\operatorname{Tr}(\rho_X \ln \rho_X) = 0.61$$ nats is strictly smaller than the classical Shannon entropy of the marginal, $$H(X) = 0.90$$ nats, because `red` and `crimson` partially share a continuation subspace.
+
+In condensed-matter physics, splitting a 1D chain in half, forming $$\rho_X$$, and keeping its top eigenvectors is the **Density Matrix Renormalization Group (DMRG)** — the method that solved 1D quantum many-body physics. On classical sequences, $$\rho_X$$ packages marginal frequencies and downstream context similarity into one PSD operator whose entanglement spectrum tells you the exact effective memory rank needed across a cut in time.
+
+<Marginal>What about **quantum cognition** (Busemeyer & Bruza), where survey question-order effects are modeled with non-commuting projectors $$[\hat{A}, \hat{B}] \neq 0$$ so asking $$A$$ then $$B$$ differs from $$B$$ then $$A$$? Griffiths honesty check: classical probability handles order effects easily by conditioning on the earlier question as part of the state ($$P(B \mid \text{asked } A) \neq P(B)$$). Non-commutativity does not violate Kolmogorov probability — it is simply a compact geometric parameterization (fewer free parameters than an unconstrained Markov table) for how one question perturbs the respondent before the next.</Marginal>
+
+**Where this territory is open:** Standard neural embeddings force every word, document, or user into a single *vector* (a pure state), smearing polysemous words like "bank" or multi-interest users into the awkward midpoint of unrelated clusters. Representing ambiguous concepts or partial histories as **mixed-state density matrices** ($$\rho = \sum_k w_k |v_k\rangle\langle v_k|$$) lets a representation carry genuine multi-modal uncertainty, compose cleanly via partial traces, and read off ambiguity directly from its von Neumann entropy $$S(\rho)$$ — all with standard linear algebra on classical GPUs.
+
+---
+
+### the cheat sheet
+
+Keep this table handy for yourself — and for the next time someone drops the word "quantum" at a meetup:
+
+| Concept in ML | Actual physics | Exact identity or metaphor? |
+|---|---|---|
+| `softmax(logits / T)` | Boltzmann distribution ($$E = -z$$) | **Exact** (classical stat mech) |
+| `logsumexp(logits)` | Free energy $$-\beta F = \ln Z$$ | **Exact** (classical stat mech) |
+| Cross-entropy gradient $$p - y$$ | Moment matching ($$\partial_z \ln Z = \langle y \rangle$$) | **Exact** (classical stat mech) |
+| Variance $$p(1 - p) = \partial p / \partial z$$ | Fluctuation–dissipation | **Exact** (classical stat mech) |
+| Platt scaling $$\sigma(a z + b)$$ | Fermi–Dirac ($$T = 1/a$$, $$\mu = bT$$) | **Exact** (classical stat mech) |
+| Linear head overfitting below $$n = 2d$$ | Cover / Gardner phase transition ($$\alpha_c = 2$$) | **Exact** (spin-glass stat mech) |
+| Diffusion models & Schrödinger Bridges | Fokker–Planck / Wick-rotated heat eq. | **Exact** (classical stat mech) |
+| Sampling a token = "wavefunction collapse" | Coin in a closed hand | **Wrong metaphor** (no interference) |
+| Born machines / LPS tensor networks | $$\ell_2$$ amplitudes + $$\lvert\psi\rvert^2$$, PSD rank | **Genuine QM math** (classical hardware) |
+| $$p_\rho(x) = \phi(x)^\top \rho\, \phi(x)$$ | Density matrix + Born rule in RKHS | **Genuine QM math** (convex, no $$Z$$) |
+| Reduced density $$\rho_X = \operatorname{Tr}_Y(\lvert\psi\rangle\langle\psi\rvert)$$ | Partial trace / entanglement spectrum | **Genuine QM math** (sequence rank) |
+
+---
+
+### where to read next
+
+Primary sources and lecture notes worth spending real time with:
+
+- **Bahri, Kadmon, Pennington, Schoenholz, Sohl-Dickstein & Ganguli (2020)**, *Statistical Mechanics of Deep Learning*, Annual Review of Condensed Matter Physics — the clearest map of where statistical physics genuinely illuminates loss landscapes, initialization phase transitions, and gradient dynamics.
+- **Mehta et al. (2019)**, *A high-bias, low-variance introduction to Machine Learning for physicists*, Physics Reports — written directly in the physics-to-code dialect.
+- **Feynman, Leighton & Sands**, *The Feynman Lectures on Physics*, Vol. III, Chapter 1 — still the sharpest explanation of why adding amplitudes and squaring ($$\ell_2$$) is a different mathematical world from adding probabilities ($$\ell_1$$).
+- **Glasser, Sweke, Pancotti, Eisert & Cirac (NeurIPS 2019)**, *Expressive power of tensor-network factorizations for probabilistic modeling* — the rigorous separation between PSD rank (Born machines / LPS) and nonnegative rank (classical HMMs).
+- **Marteau-Ferey, Bach & Rudi (NeurIPS 2020)**, *Non-parametric Models for Non-negative Functions* — plus Francis Bach's posts on positive definite matrices and matrix entropy at `francisbach.com`.
+- **Bradley, Stoudenmire & Terilla (2020)**, *Modeling Sequences with Quantum States: A Look Under the Hood* (*MLST*) — concrete, code-friendly tour of reduced density matrices, partial traces, and DMRG on classical sequences.

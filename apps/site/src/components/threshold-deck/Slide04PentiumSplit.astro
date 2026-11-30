@@ -1,0 +1,331 @@
+---
+/**
+ * Slide 4 (Act III): The Split — Pentium FDIV (1994).
+ * Bare reliability diagram: Intel starts ON the diagonal near (0.96, 0.96)
+ * (~100% bug-free month under uniform random inputs), then shifts straight
+ * DOWNWARD to (0.96, 0.29) under IBM's real spreadsheet workload
+ * (1 in 24 days => exp(-30/24) = 29% chance of a bug-free 30-day month).
+ */
+import '@/components/haze-deck/pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 't4', showSteps = true } = Astro.props;
+
+const xL = 140;
+const xR = 520;
+const yTop = 44;
+const yBot = 424;
+const plotW = xR - xL;
+const plotH = yBot - yTop;
+
+const X = (p: number) => +(xL + p * plotW).toFixed(2);
+const Y = (v: number) => +(yBot - v * plotH).toFixed(2);
+
+const ticks = [0, 0.25, 0.5, 0.75, 1];
+const splitX = 0.96;
+const intelY = 0.96; // on the diagonal: ~100% bug-free month (1 / 27,000 yr)
+const ibmY = 0.287;  // exact 30-day bug-free probability: exp(-30/24) = 0.2865
+
+const stepLabels = ['1. Intel', '2. IBM', '3. $475M'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="2"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Reliability diagram showing Intel on the diagonal near 100 percent bug-free (1 in 27,000 years) and shifting downward at the same x to IBM at 29 percent bug-free per 30 days (1 in 24 days)."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Persistent diagram + Intel ON the diagonal near (0.96, 0.96)
+       ============================================================ */}
+    <g data-step="0">
+      <line x1={xL} y1={yTop} x2={xR} y2={yTop} class="guide" />
+      <line x1={xR} y1={yTop} x2={xR} y2={yBot} class="guide" />
+
+      <line
+        x1={xL - 8}
+        y1={yBot}
+        x2={xR + 20}
+        y2={yBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={xL}
+        y1={yBot + 8}
+        x2={xL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {ticks.map((t) => (
+        <g>
+          <line x1={X(t)} y1={yBot} x2={X(t)} y2={yBot + 5} class="tick" />
+          <text x={X(t)} y={yBot + 22} class="tick-label" text-anchor="middle">
+            {t === 0 || t === 1 ? String(t) : t.toFixed(2).replace(/0$/, '')}
+          </text>
+          <line x1={xL - 5} y1={Y(t)} x2={xL} y2={Y(t)} class="tick" />
+          <text x={xL - 10} y={Y(t) + 4.5} class="tick-label" text-anchor="end">
+            {`${Math.round(t * 100)}%`}
+          </text>
+        </g>
+      ))}
+
+      <text x={(xL + xR) / 2} y="468" class="axis-label" text-anchor="middle">
+        stated <tspan class="math">p</tspan>
+      </text>
+      <text
+        x="68"
+        y={(yTop + yBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 68 ${(yTop + yBot) / 2})`}
+      >
+        observed frequency
+      </text>
+
+      <line
+        x1={X(0)}
+        y1={Y(0)}
+        x2={X(1)}
+        y2={Y(1)}
+        stroke="#525252"
+        stroke-width="1.25"
+        stroke-dasharray="5 4"
+      />
+
+      {/* Muted previous acts */}
+      <circle cx={X(0.5)} cy={Y(0.5)} r="4.6" fill="#1a3673" fill-opacity="0.32" stroke="#ffffff" stroke-width="1.2" />
+      <text x={X(0.5) - 10} y={Y(0.5) - 8} font-size="12.5" fill="#525252" fill-opacity="0.65" text-anchor="end">Spotify</text>
+
+      <circle cx={X(1)} cy={Y(0.02)} r="4.6" fill="#b91c1c" fill-opacity="0.32" stroke="#ffffff" stroke-width="1.2" />
+      <text x={X(0.95)} y={Y(0.05)} font-size="12.5" fill="#525252" fill-opacity="0.65" text-anchor="end">Excel</text>
+
+      {/* Intel dot ON the diagonal */}
+      <circle
+        cx={X(splitX)}
+        cy={Y(intelY)}
+        r="11"
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="1.25"
+        stroke-opacity="0.45"
+      />
+      <circle
+        cx={X(splitX)}
+        cy={Y(intelY)}
+        r="6.2"
+        fill="#1a3673"
+        stroke="#ffffff"
+        stroke-width="1.5"
+      />
+      <text x={X(splitX) - 18} y={Y(intelY) + 1} font-size="15.5" font-weight="700" class="annot-blue" text-anchor="end">
+        Intel · 1 / 27,000 yr
+      </text>
+      <text x={X(splitX) - 18} y={Y(intelY) + 19} font-size="13" fill="#525252" text-anchor="end">
+        uniform random (~100% bug-free)
+      </text>
+
+      {/* Right panel: Intel card */}
+      <rect
+        x="580"
+        y="76"
+        width="488"
+        height="76"
+        fill="#1a3673"
+        fill-opacity="0.06"
+        stroke="#1a3673"
+        stroke-width="1.4"
+      />
+      <text x="602" y="109" font-size="17" font-weight="700" class="annot-blue">
+        Intel (1994)
+      </text>
+      <text x="1046" y="109" font-size="17" font-weight="700" class="annot-blue" text-anchor="end">
+        1 / 27,000 yr
+      </text>
+      <text x="602" y="135" font-size="14" fill="#525252">
+        uniform random inputs
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 1: IBM shifts straight DOWNWARD at the same x
+       ============================================================ */}
+    <g data-step="1">
+      <line
+        x1={X(splitX)}
+        y1={Y(intelY) + 12}
+        x2={X(splitX)}
+        y2={Y(ibmY) - 15}
+        stroke="#b91c1c"
+        stroke-width="2.1"
+        stroke-dasharray="5 3.5"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+
+      <circle
+        cx={X(splitX)}
+        cy={Y(ibmY)}
+        r="12"
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="1.35"
+        stroke-opacity="0.55"
+      />
+      <circle
+        cx={X(splitX)}
+        cy={Y(ibmY)}
+        r="6.4"
+        fill="#b91c1c"
+        stroke="#ffffff"
+        stroke-width="1.6"
+      />
+      <text x={X(splitX) - 18} y={Y(ibmY) - 2} font-size="16" font-weight="700" class="annot-red" text-anchor="end">
+        IBM · 1 / 24 days
+      </text>
+      <text x={X(splitX) - 18} y={Y(ibmY) + 17} font-size="13" fill="#525252" text-anchor="end">
+        29% bug-free / 30 days
+      </text>
+
+      {/* Right panel: IBM card */}
+      <rect
+        x="580"
+        y="176"
+        width="488"
+        height="76"
+        fill="#b91c1c"
+        fill-opacity="0.06"
+        stroke="#b91c1c"
+        stroke-width="1.45"
+      />
+      <text x="602" y="209" font-size="17" font-weight="700" class="annot-red">
+        IBM (1994)
+      </text>
+      <text x="1046" y="209" font-size="17" font-weight="700" class="annot-red" text-anchor="end">
+        1 / 24 days
+      </text>
+      <text x="602" y="235" font-size="14" fill="#525252">
+        financial spreadsheets
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 2: Calibration = (system, data) + $475M
+       ============================================================ */}
+    <g data-step="2">
+      <rect
+        x="580"
+        y="282"
+        width="488"
+        height="110"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.45"
+      />
+      <text x="824" y="324" font-size="19" font-weight="700" fill="#000000" text-anchor="middle">
+        calibration = (<tspan class="math">system</tspan>, <tspan class="math">data</tspan>)
+      </text>
+      <line x1="612" y1="342" x2="1036" y2="342" stroke="#d4d4d4" stroke-width="0.9" />
+      <text x="824" y="372" font-size="15.5" fill="#525252" text-anchor="middle">
+        1 chip · 2 probabilities · <tspan font-weight="700" class="annot-red">$475M</tspan>
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

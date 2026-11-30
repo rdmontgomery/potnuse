@@ -1,0 +1,594 @@
+---
+/**
+ * Slide 2: The box always outputs a belief.
+ * Panel (a): 3 real NOLA 311 tickets -> logits z -> sigmoid p = sigma(z).
+ * Panel (b): ONE single surprise curve -ln p(actual) plotting those exact tickets:
+ *   - 0.95 right -> 0.05 (no surprise)
+ *   - 0.55       -> 0.60 (coin flip)
+ *   - 0.05 wrong -> 3.00 (huge training correction)
+ *
+ * Bare LaTeX pgfplots / TikZ aesthetic — minimal text, zero dual-curve confusion.
+ */
+import './pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's2', showSteps = true } = Astro.props;
+
+const sigmoid = (z: number) => 1 / (1 + Math.exp(-z));
+const toPath = (pts: Array<[number, number]>) =>
+  pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
+
+// ---- Panel (a): 3 tickets -> logit number line -> sigmoid ----
+const axL = 82;
+const axR = 592;
+const aPlotW = axR - axL;
+const ayTop = 238;
+const ayBot = 426;
+const aPlotH = ayBot - ayTop;
+const zMin = -5;
+const zMax = 5;
+
+const AX = (z: number) => +(axL + ((z - zMin) / (zMax - zMin)) * aPlotW).toFixed(2);
+const AY = (p: number) => +(ayBot - p * aPlotH).toFixed(2);
+const numLineY = 186;
+
+const tickets = [
+  {
+    id: '1',
+    label: 'WaterMain Break',
+    z: 2.9444,
+    zText: '+2.94',
+    pText: '0.95',
+    color: '#1a3673',
+    textClass: 'annot-blue',
+    boxY: 24,
+    midY: 41,
+    modelPortY: 65,
+  },
+  {
+    id: '2',
+    label: 'Catch Basin',
+    z: 0.2,
+    zText: '+0.20',
+    pText: '0.55',
+    color: '#000000',
+    textClass: '',
+    boxY: 65,
+    midY: 82,
+    modelPortY: 82,
+  },
+  {
+    id: '3',
+    label: 'New Streetlight',
+    z: -2.6,
+    zText: '−2.60',
+    pText: '0.07',
+    color: '#b91c1c',
+    textClass: 'annot-red',
+    boxY: 106,
+    midY: 123,
+    modelPortY: 99,
+  },
+].map((t) => {
+  const p = sigmoid(t.z);
+  return { ...t, p, x: AX(t.z), y: AY(p) };
+});
+
+const sigmoidPts: Array<[number, number]> = [];
+for (let i = 0; i <= 180; i++) {
+  const z = zMin + ((zMax - zMin) * i) / 180;
+  sigmoidPts.push([AX(z), AY(sigmoid(z))]);
+}
+const sigmoidPath = toPath(sigmoidPts);
+
+const zTicks = [-4, -2, 0, 2, 4];
+const pTicks = [0, 0.5, 1];
+
+// ---- Panel (b): ONE single surprise curve -ln(p) on p in (0.0183, 1.0] ----
+const bxL = 708;
+const bxR = 1076;
+const bPlotW = bxR - bxL;
+const byTop = 46;
+const byBot = 426;
+const bPlotH = byBot - byTop;
+const lossMax = 4;
+
+const BX = (p: number) => +(bxL + p * bPlotW).toFixed(2);
+const BY = (loss: number) => +(byBot - (loss / lossMax) * bPlotH).toFixed(2);
+const pEps = Math.exp(-lossMax); // 0.01832
+
+const surprisePts: Array<[number, number]> = [];
+for (let i = 0; i <= 200; i++) {
+  const p = pEps + ((1 - pEps) * i) / 200;
+  surprisePts.push([BX(p), BY(-Math.log(p))]);
+}
+const surprisePath = toPath(surprisePts);
+
+// Exact ticket points on the single surprise curve (matching all 3 left-panel tickets):
+// 1. Ticket 1 (WaterMain Break): 0.95 -> -ln(0.95) = 0.05
+const pRight = 0.95;
+const lRight = -Math.log(pRight); // 0.051
+// 2. Ticket 2 (Catch Basin): 0.55 -> -ln(0.55) = 0.60
+const pMid = 0.55;
+const lMid = -Math.log(pMid); // 0.598
+// 3. Ticket 3 (New Streetlight): 0.07 -> -ln(0.07) = 2.66
+const pWrong = 0.07;
+const lWrong = -Math.log(pWrong); // 2.659
+
+const bpTicks = [0, 0.25, 0.5, 0.75, 1];
+const lossTicks = [0, 1, 2, 3, 4];
+
+const stepLabels = ['1. Logits', '2. Sigmoid', '3. Surprise −ln p', '4. Wrong at 0.07'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="3"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Three New Orleans 311 tickets mapped through a model to logits plus 2.94, plus 0.20, and minus 2.60 and through sigmoid to 0.95, 0.55, and 0.07, alongside one surprise curve minus log p showing 0.95 right costs 0.05, 0.55 costs 0.60, and 0.95 wrong leaving 0.05 costs 3.00."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-rev`}
+        viewBox="0 0 10 8"
+        refX="1.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 10 0.5 L 0.5 4 L 10 7.5 L 7.6 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: 3 tickets -> model -> logits on number line
+       ============================================================ */}
+    <g data-step="0">
+      {tickets.map((t) => (
+        <g>
+          <rect
+            x="34"
+            y={t.boxY}
+            width="216"
+            height="34"
+            fill="#ffffff"
+            stroke="#000000"
+            stroke-width="1.25"
+          />
+          <text x="142" y={t.midY + 5.5} font-size="16" font-weight="700" text-anchor="middle">
+            {t.label}
+          </text>
+
+          <path
+            d={`M 250 ${t.midY} L 274 ${t.midY} L 274 ${t.modelPortY} L 296 ${t.modelPortY}`}
+            fill="none"
+            stroke="#000000"
+            stroke-width="1.15"
+            marker-end={`url(#${idPrefix}-stealth)`}
+          />
+
+          <path
+            d={`M 402 ${t.modelPortY} L 424 ${t.modelPortY} L 424 ${t.midY} L 448 ${t.midY}`}
+            fill="none"
+            stroke={t.color}
+            stroke-width="1.2"
+            marker-end={
+              t.color === '#1a3673'
+                ? `url(#${idPrefix}-stealth-blue)`
+                : t.color === '#b91c1c'
+                  ? `url(#${idPrefix}-stealth-red)`
+                  : `url(#${idPrefix}-stealth)`
+            }
+          />
+
+          <text x="458" y={t.midY + 6} font-size="17" font-weight="700" class={t.textClass}>
+            <tspan class="math">z</tspan> = {t.zText}
+          </text>
+        </g>
+      ))}
+
+      <rect
+        x="300"
+        y="46"
+        width="102"
+        height="72"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.65"
+      />
+      <text x="351" y="77" class="code" font-size="16" font-weight="700" text-anchor="middle">
+        model
+      </text>
+      <text x="351" y="103" font-size="15.5" text-anchor="middle">
+        <tspan class="math">z</tspan> ∈ ℝ
+      </text>
+
+      <line
+        x1={axL - 10}
+        y1={numLineY}
+        x2={axR + 12}
+        y2={numLineY}
+        class="axis"
+        marker-start={`url(#${idPrefix}-stealth-rev)`}
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <text x={axL - 18} y={numLineY + 5} font-size="15" text-anchor="end">
+        −∞
+      </text>
+      <text x={axR + 19} y={numLineY + 5} font-size="15" text-anchor="start">
+        +∞
+      </text>
+      <line x1={AX(0)} y1={numLineY - 5} x2={AX(0)} y2={numLineY + 5} class="tick" />
+
+      {tickets.map((t) => (
+        <g>
+          <circle cx={t.x} cy={numLineY} r="4.8" fill={t.color} stroke="#ffffff" stroke-width="1.2" />
+          <text
+            x={t.x}
+            y={numLineY - 12}
+            font-size="15.5"
+            font-weight="700"
+            class={t.textClass}
+            text-anchor="middle"
+          >
+            {t.zText}
+          </text>
+        </g>
+      ))}
+    </g>
+
+    {/* ============================================================
+        STEP 1: Sigmoid p = sigma(z)
+       ============================================================ */}
+    <g data-step="1">
+      <line
+        x1={AX(0)}
+        y1={numLineY + 8}
+        x2={AX(0)}
+        y2={ayTop - 10}
+        stroke="#1a3673"
+        stroke-width="1.2"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+      <text x={AX(0) + 12} y={(numLineY + ayTop) / 2 + 5} font-size="16" font-weight="700" class="annot-blue">
+        <tspan class="math">σ</tspan>(<tspan class="math">z</tspan>)
+      </text>
+
+      <line x1={axL} y1={ayTop} x2={axR} y2={ayTop} class="guide" />
+      <line x1={AX(0)} y1={ayTop} x2={AX(0)} y2={ayBot} class="guide" />
+
+      <line
+        x1={axL - 8}
+        y1={ayBot}
+        x2={axR + 18}
+        y2={ayBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={axL}
+        y1={ayBot + 8}
+        x2={axL}
+        y2={ayTop - 18}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {zTicks.map((z) => (
+        <g>
+          <line x1={AX(z)} y1={ayBot} x2={AX(z)} y2={ayBot + 5} class="tick" />
+          <text x={AX(z)} y={ayBot + 22} font-size="14.5" text-anchor="middle">
+            {z < 0 ? `−${Math.abs(z)}` : String(z)}
+          </text>
+        </g>
+      ))}
+
+      {pTicks.map((p) => (
+        <g>
+          <line x1={axL - 5} y1={AY(p)} x2={axL} y2={AY(p)} class="tick" />
+          <text x={axL - 10} y={AY(p) + 5} font-size="14.5" text-anchor="end">
+            {p === 0.5 ? '0.5' : String(p)}
+          </text>
+        </g>
+      ))}
+
+      <text x={AX(0)} y={ayBot + 46} font-size="17" text-anchor="middle">
+        <tspan class="math">z</tspan>
+      </text>
+      <text
+        x="34"
+        y={(ayTop + ayBot) / 2}
+        font-size="17"
+        text-anchor="middle"
+        transform={`rotate(-90 34 ${(ayTop + ayBot) / 2})`}
+      >
+        <tspan class="math">p</tspan>
+      </text>
+
+      <path
+        d={sigmoidPath}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="2.3"
+        stroke-linecap="round"
+      />
+
+      <text x={axL + 20} y={ayTop + 34} font-size="18" font-weight="700" class="annot-blue">
+        <tspan class="math">p</tspan> = <tspan class="math">σ</tspan>(<tspan class="math">z</tspan>)
+      </text>
+
+      {tickets.map((t) => (
+        <g>
+          <line
+            x1={t.x}
+            y1={t.y}
+            x2={t.x}
+            y2={ayBot}
+            stroke={t.color}
+            stroke-width="1"
+            stroke-dasharray="3 3"
+          />
+          <line
+            x1={axL}
+            y1={t.y}
+            x2={t.x}
+            y2={t.y}
+            stroke={t.color}
+            stroke-width="0.9"
+            stroke-dasharray="2.5 3.5"
+            stroke-opacity="0.55"
+          />
+          <circle cx={t.x} cy={t.y} r="5" fill={t.color} stroke="#ffffff" stroke-width="1.35" />
+        </g>
+      ))}
+
+      <text x={tickets[0].x + 10} y={tickets[0].y + 24} font-size="17" font-weight="700" class="annot-blue">
+        0.95
+      </text>
+      <text x={tickets[1].x + 16} y={tickets[1].y + 8} font-size="17" font-weight="700">
+        0.55
+      </text>
+      <text x={tickets[2].x - 14} y={tickets[2].y - 22} font-size="17" font-weight="700" class="annot-red" text-anchor="end">
+        0.07
+      </text>
+      <line
+        x1={tickets[2].x - 10}
+        y1={tickets[2].y - 18}
+        x2={tickets[2].x - 3}
+        y2={tickets[2].y - 6}
+        stroke="#b91c1c"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+    </g>
+
+    {/* ============================================================
+        STEP 2: ONE single surprise curve -ln p(actual outcome)
+       ============================================================ */}
+    <g data-step="2">
+      <line x1={bxL} y1={byTop} x2={bxR} y2={byTop} class="guide" />
+
+      <line
+        x1={bxL - 8}
+        y1={byBot}
+        x2={bxR + 18}
+        y2={byBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={bxL}
+        y1={byBot + 8}
+        x2={bxL}
+        y2={byTop - 20}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {bpTicks.map((p) => (
+        <g>
+          <line x1={BX(p)} y1={byBot} x2={BX(p)} y2={byBot + 5} class="tick" />
+          <text x={BX(p)} y={byBot + 22} font-size="14.5" text-anchor="middle">
+            {p === 0 || p === 1 ? String(p) : p.toFixed(2).replace(/0$/, '')}
+          </text>
+        </g>
+      ))}
+
+      {lossTicks.map((loss) => (
+        <g>
+          <line x1={bxL - 5} y1={BY(loss)} x2={bxL} y2={BY(loss)} class="tick" />
+          <text x={bxL - 10} y={BY(loss) + 5} font-size="14.5" text-anchor="end">
+            {String(loss)}
+          </text>
+        </g>
+      ))}
+
+      <text x={(bxL + bxR) / 2} y={byBot + 46} font-size="16" text-anchor="middle">
+        <tspan class="math">p</tspan> on actual outcome
+      </text>
+      <text
+        x="656"
+        y={(byTop + byBot) / 2}
+        font-size="16.5"
+        text-anchor="middle"
+        transform={`rotate(-90 656 ${(byTop + byBot) / 2})`}
+      >
+        surprise −ln <tspan class="math">p</tspan>
+      </text>
+
+      {/* Single clean black curve: -ln(p) */}
+      <path
+        d={surprisePath}
+        fill="none"
+        stroke="#000000"
+        stroke-width="2.3"
+        stroke-linecap="round"
+      />
+
+      {/* Ticket 1: 0.95 -> 0.05 (placed cleanly up and right, zero curve crossing) */}
+      <circle cx={BX(pRight)} cy={BY(lRight)} r="5" fill="#1a3673" stroke="#ffffff" stroke-width="1.3" />
+      <text x={BX(pRight) + 22} y={BY(lRight) - 52} font-size="15.5" font-weight="700" class="annot-blue" text-anchor="end">
+        0.95 → 0.05
+      </text>
+      <line
+        x1={BX(pRight) - 4}
+        y1={BY(lRight) - 44}
+        x2={BX(pRight) - 1}
+        y2={BY(lRight) - 8}
+        stroke="#1a3673"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+
+      {/* Ticket 2 (Catch Basin): 0.55 -> 0.60 */}
+      <line x1={BX(pMid)} y1={byBot} x2={BX(pMid)} y2={BY(lMid) + 5} stroke="#000000" stroke-width="1.2" stroke-dasharray="3 3" />
+      <circle cx={BX(pMid)} cy={BY(lMid)} r="4.8" fill="#000000" stroke="#ffffff" stroke-width="1.3" />
+      <text x={BX(pMid) + 22} y={BY(lMid) - 46} font-size="15.5" font-weight="700" text-anchor="start">
+        0.55 → 0.60
+      </text>
+      <line
+        x1={BX(pMid) + 18}
+        y1={BY(lMid) - 40}
+        x2={BX(pMid) + 5}
+        y2={BY(lMid) - 7}
+        stroke="#000000"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+    </g>
+
+    {/* ============================================================
+        STEP 3: Ticket 3 wrong (p = 0.07 -> -ln(0.07) = 2.66)
+       ============================================================ */}
+    <g data-step="3">
+      <line
+        x1={BX(pWrong)}
+        y1={byBot}
+        x2={BX(pWrong)}
+        y2={BY(lWrong) + 7}
+        stroke="#b91c1c"
+        stroke-width="2.4"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+      <circle cx={BX(pWrong)} cy={BY(lWrong)} r="5.2" fill="#b91c1c" stroke="#ffffff" stroke-width="1.35" />
+
+      <text x={BX(pWrong) + 48} y={BY(lWrong) + 5} font-size="16.5" font-weight="700" class="annot-red" text-anchor="start">
+        0.07 → 2.66
+      </text>
+      <line
+        x1={BX(pWrong) + 42}
+        y1={BY(lWrong)}
+        x2={BX(pWrong) + 9}
+        y2={BY(lWrong)}
+        stroke="#b91c1c"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

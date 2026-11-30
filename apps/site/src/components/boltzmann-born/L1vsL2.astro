@@ -1,0 +1,184 @@
+---
+/**
+ * Side-by-side comparison of L1 (Boltzmann / nonnegative mixture) vs. L2 (Born /
+ * signed amplitudes squared) using the exact same two broad Gaussian components.
+ *
+ * Uses site theme tokens so it adapts cleanly to dark and light palettes.
+ */
+
+const N = 100;
+const xMin = 0;
+const xMax = 1;
+
+const g1 = (x: number) => Math.exp(-((x - 0.35) ** 2) / 0.065);
+const g2 = (x: number) => Math.exp(-((x - 0.65) ** 2) / 0.065);
+
+// Left panel (L1 nonnegative mixture): p(x) = 0.5*g1(x) + 0.5*g2(x)
+const lX0 = 44;
+const lW = 256;
+const yTop = 44;
+const yZeroL = 228;
+const lH = 164;
+
+const lx = (t: number) => +(lX0 + t * lW).toFixed(2);
+const ly = (v: number) => +(yZeroL - v * lH).toFixed(2);
+
+const pathL = (fn: (x: number) => number) =>
+  Array.from({ length: N + 1 }, (_, i) => {
+    const x = xMin + (i / N) * (xMax - xMin);
+    return `${i === 0 ? 'M' : 'L'}${lx(x)} ${ly(fn(x))}`;
+  }).join(' ');
+
+const lComp1 = pathL((x) => 0.5 * g1(x));
+const lComp2 = pathL((x) => 0.5 * g2(x));
+const lSum = pathL((x) => 0.5 * g1(x) + 0.5 * g2(x));
+
+// Right panel (L2 Born rule): psi1 = g1, psi2 = -g2, prob = |psi1 + psi2|^2
+// Amplitude axis goes from -1 to +1, zero line at yZeroR = 166
+const rX0 = 368;
+const rW = 256;
+const yZeroR = 172;
+const rScale = 64; // 1 unit = 64px (so +1 -> 108, -1 -> 236, peak |psi1+psi2|^2 ~ 0.90 -> 114)
+
+const rx = (t: number) => +(rX0 + t * rW).toFixed(2);
+const ry = (v: number) => +(yZeroR - v * rScale).toFixed(2);
+
+const pathR = (fn: (x: number) => number) =>
+  Array.from({ length: N + 1 }, (_, i) => {
+    const x = xMin + (i / N) * (xMax - xMin);
+    return `${i === 0 ? 'M' : 'L'}${rx(x)} ${ry(fn(x))}`;
+  }).join(' ');
+
+const rPsi1 = pathR((x) => g1(x));
+const rPsi2 = pathR((x) => -g2(x));
+const rBorn = pathR((x) => {
+  const s = g1(x) - g2(x);
+  return 1.35 * s * s; // scaled cleanly for visual comparison; exact zero at x = 0.5
+});
+---
+
+<figure class="bb-fig">
+  <svg
+    class="fig"
+    viewBox="0 0 660 286"
+    role="img"
+    aria-label="Left: a nonnegative mixture of two broad Gaussians can only add, staying high in the middle. Right: subtracting the same two Gaussians as signed amplitudes and squaring via the Born rule carves an exact zero node at x = 0.5."
+  >
+    {/* ---- Left panel: L1 / nonnegative mixture ---- */}
+    <text x={lX0 + lW / 2} y="22" class="head mid">classical mixture (ℓ₁, nonnegative)</text>
+    <line x1={lX0} y1={yZeroL} x2={lX0 + lW} y2={yZeroL} class="axis" />
+    <line x1={lX0} y1={yTop} x2={lX0} y2={yZeroL} class="axis" />
+
+    <path d={lComp1} class="comp blue" />
+    <path d={lComp2} class="comp amber" />
+    <path d={lSum} class="main rose" />
+
+    <circle cx={lx(0.5)} cy={ly(0.5 * g1(0.5) + 0.5 * g2(0.5))} r="4" fill="var(--viz-rose)" />
+    <text x={lx(0.5)} y={ly(0.5 * g1(0.5) + 0.5 * g2(0.5)) - 10} class="annot mid" fill="var(--viz-rose)">
+      can only add
+    </text>
+    <text x={lX0 + lW / 2} y="256" class="eq mid">p(x) = ½p₁(x) + ½p₂(x)</text>
+
+    {/* ---- Right panel: L2 / Born rule ---- */}
+    <text x={rX0 + rW / 2} y="22" class="head mid">born rule (ℓ₂, signed amplitudes)</text>
+    <line x1={rX0} y1={yZeroR} x2={rX0 + rW} y2={yZeroR} class="axis" />
+    <line x1={rX0} y1={yTop} x2={rX0} y2="242" class="axis" />
+    <text x={rX0 - 6} y={yZeroR + 3.5} class="tick end">0</text>
+    <text x={rX0 - 6} y={ry(1) + 3.5} class="tick end">+1</text>
+    <text x={rX0 - 6} y={ry(-1) + 3.5} class="tick end">−1</text>
+
+    <path d={rPsi1} class="comp blue" />
+    <path d={rPsi2} class="comp amber" />
+    <path d={rBorn} class="main rose" />
+
+    {/* Exact zero node at x = 0.5 */}
+    <circle cx={rx(0.5)} cy={ry(0)} r="4.5" fill="var(--bg)" stroke="var(--viz-rose)" stroke-width="2" />
+    <text x={rx(0.5)} y={ry(0) - 24} class="annot mid" fill="var(--viz-rose)">
+      exact zero
+    </text>
+    <line x1={rx(0.5)} y1={ry(0) - 18} x2={rx(0.5)} y2={ry(0) - 6} stroke="var(--viz-rose)" stroke-width="1.2" />
+
+    <text x={rx(0.24)} y={ry(0.85)} class="small blue">ψ₁</text>
+    <text x={rx(0.77)} y={ry(-0.82)} class="small amber">ψ₂</text>
+    <text x={rX0 + rW / 2} y="268" class="eq mid">p(x) ∝ |ψ₁(x) + ψ₂(x)|²</text>
+  </svg>
+  <figcaption>
+    The exact same two Gaussian basis functions. Left: adding nonnegative densities can never drop below either component. Right: giving one amplitude a minus sign and squaring via the Born rule lets the two waves cancel at x = 0.5, carving an exact zero without adding narrower components.
+  </figcaption>
+</figure>
+
+<style>
+  .bb-fig {
+    margin: 2.2rem 0 2.4rem;
+  }
+  .fig {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .fig text {
+    font-family: var(--font-jetbrains);
+    fill: var(--text-dim);
+  }
+  .head {
+    font-size: 11.5px;
+    font-weight: 500;
+    fill: var(--text);
+  }
+  .eq {
+    font-size: 11px;
+    fill: var(--text-muted);
+  }
+  .tick {
+    font-size: 10px;
+    fill: var(--text-muted);
+  }
+  .annot {
+    font-size: 10.5px;
+    font-weight: 500;
+  }
+  .small {
+    font-size: 11px;
+  }
+  .blue {
+    fill: var(--viz-blue);
+    stroke: var(--viz-blue);
+  }
+  .amber {
+    fill: var(--viz-amber);
+    stroke: var(--viz-amber);
+  }
+  .rose {
+    stroke: var(--viz-rose);
+  }
+  .mid {
+    text-anchor: middle;
+  }
+  .end {
+    text-anchor: end;
+  }
+  .axis {
+    stroke: var(--border);
+    stroke-width: 1.3;
+  }
+  .comp {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
+    opacity: 0.82;
+  }
+  .main {
+    fill: none;
+    stroke-width: 2.3;
+    stroke-linecap: round;
+  }
+  figcaption {
+    font-family: var(--font-jetbrains);
+    font-size: 0.72rem;
+    line-height: 1.55;
+    color: var(--text-muted);
+    max-width: 36rem;
+    margin: 0.6rem auto 0;
+    text-align: center;
+  }
+</style>
