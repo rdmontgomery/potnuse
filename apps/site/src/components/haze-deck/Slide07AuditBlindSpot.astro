@@ -1,0 +1,461 @@
+---
+/**
+ * Slide 7: Real 2024-25 NOLA 311 65-batch audit loop (500 tickets/batch, cutoff 0.65):
+ * Flagged only = 0.0, Actual = 64.1, 3% uniform random audit = 66.7 (w = 33.3).
+ *
+ * Bare LaTeX pgfplots / TikZ aesthetic — minimal text, visual-first for live narration:
+ * - Pure white ground, Computer Modern / Latin Modern typography
+ * - Thin black axes with stealth arrowheads
+ * - #1a3673 (blue) for Dispatched & 3% random audit
+ * - #b91c1c (red) + diagonal hatch for Backlog blind spot & Actual misses
+ *
+ * Click-by-click layers:
+ *   step 0: Panel (a) score density split at cutoff 0.65 (Backlog vs. Dispatched)
+ *   step 1: Panel (b) axes + Flagged only (0.0) vs. Actual (64.1)
+ *   step 2: Panel (a) 3% audit ribbon across backlog (w = 33.3)
+ *   step 3: Panel (b) 3% audit weighted bar (66.7, with whisker)
+ */
+import './pgfplots.css';
+
+interface Props {
+  /** Initial revealed step (0..3). Pass 3 for static/complete rendering. */
+  initialStep?: number;
+  /** Unique SVG defs prefix when rendering multiple figures per page. */
+  idPrefix?: string;
+  /** Show subtle typographic step selector below the SVG. */
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's7', showSteps = true } = Astro.props;
+
+// ---- Shared vertical baseline ----
+const yTop = 62;
+const yBot = 408;
+const plotH = yBot - yTop; // 346
+
+// ---- Panel (a): Incoming 311 score distribution p in [0, 1] ----
+const xL = 78;
+const xR = 538;
+const plotW = xR - xL; // 460
+const XA = (p: number) => +(xL + p * plotW).toFixed(2);
+
+const density = (p: number) => {
+  if (p <= 0 || p >= 1) return 0;
+  return 2.8 * Math.pow(p, 0.75) * Math.pow(1 - p, 2.3) + 12 * Math.pow(p, 6) * Math.pow(1 - p, 1.6);
+};
+const fMax = 0.65;
+const YA = (f: number) => +(yBot - (f / fMax) * plotH).toFixed(2);
+
+const pCut = 0.65;
+const xCut = XA(pCut); // 377
+
+const sampleDensity = (p0: number, p1: number, scale = 1, n = 100) => {
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i <= n; i++) {
+    const p = p0 + ((p1 - p0) * i) / n;
+    pts.push([XA(p), YA(density(p) * scale)]);
+  }
+  return pts;
+};
+
+const toPath = (pts: Array<[number, number]>) =>
+  pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
+
+const backlogCurvePts = sampleDensity(0, pCut, 1, 100);
+const crewCurvePts = sampleDensity(pCut, 1, 1, 70);
+const fullCurvePts = sampleDensity(0, 1, 1, 160);
+
+const backlogAreaPath = `${toPath(backlogCurvePts)} L${xCut} ${yBot} L${XA(0)} ${yBot} Z`;
+const crewAreaPath = `${toPath(crewCurvePts)} L${XA(1)} ${yBot} L${xCut} ${yBot} Z`;
+const fullCurvePath = toPath(fullCurvePts);
+
+// Step 2: Thin crisp 3% audit ribbon across backlog [0, 0.65]
+const auditSlicePts = sampleDensity(0, pCut, 0.055, 100);
+const auditSliceAreaPath = `${toPath(auditSlicePts)} L${xCut} ${yBot} L${XA(0)} ${yBot} Z`;
+const auditSliceLinePath = toPath(auditSlicePts);
+
+const auditSamplePs = [0.09, 0.17, 0.26, 0.34, 0.43, 0.52, 0.6];
+const xTicksA = [0, 0.25, 0.5, 0.75, 1];
+
+// ---- Panel (b): Real 2024-25 NOLA 311 65-batch loop (misses / 500 tickets, 0..80) ----
+const bxL = 648;
+const bxR = 1084;
+const YB = (v: number) => +(yBot - (v / 80) * plotH).toFixed(2);
+
+const barW = 88;
+const b1X = 678;
+const b1Mid = b1X + barW / 2; // 722
+const b2X = 820;
+const b2Mid = b2X + barW / 2; // 864
+const b3X = 962;
+const b3Mid = b3X + barW / 2; // 1006
+
+// Empirical NOLA 311 audit_loop means (packages/calibration-lab/results/nola311/results.json)
+const actualMisses = 64.1;
+const auditEst = 66.7;
+const auditSe = 5.6; // Horvitz-Thompson SE of 65-batch mean at 3% audit rate
+
+const yActual = YB(actualMisses); // 130.77
+const yAudit = YB(auditEst); // 119.52
+const yErrLo = YB(auditEst - auditSe); // 143.74
+const yErrHi = YB(auditEst + auditSe); // 95.30
+
+const yTicksB = [0, 20, 40, 60, 80];
+
+const stepLabels = ['1. Blind spot', '2. 0.0 vs. 64.1', '3. 3% audit', '4. 66.7 est.'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="3"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Two-panel pgfplots diagram showing a New Orleans 311 score distribution split at cutoff 0.65 into Backlog blind spot and Dispatched, with a 3 percent audit ribbon weighted by 33.3, paired with 65-batch empirical misses per 500 tickets: 0.0 flagged only, 64.1 actual, and 66.7 from the 3 percent audit."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#b91c1c" stroke-width="0.95" stroke-opacity="0.58" />
+      </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Panel (a) — Score distribution split at cutoff 0.65
+       ============================================================ */}
+    <g data-step="0">
+      {/* Backlog blind spot (red diagonal hatch) */}
+      <path d={backlogAreaPath} fill={`url(#${idPrefix}-hatch-red)`} stroke="none" />
+
+      {/* Dispatched region (neutral gray — blue is reserved exclusively for the 3% audit) */}
+      <path d={crewAreaPath} fill="#e5e5e5" fill-opacity="0.72" stroke="none" />
+
+      {/* Density curve outline */}
+      <path d={fullCurvePath} fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round" />
+
+      {/* Cutoff vertical threshold line */}
+      <line
+        x1={xCut}
+        y1={yTop}
+        x2={xCut}
+        y2={yBot}
+        stroke="#000000"
+        stroke-width="1.35"
+        stroke-dasharray="5 3.5"
+      />
+      <text x={xCut} y={yTop - 10} class="annot" font-weight="700" text-anchor="middle">
+        <tspan class="math">τ</tspan> = 0.65
+      </text>
+
+      {/* Axes */}
+      <line
+        x1={xL - 8}
+        y1={yBot}
+        x2={xR + 20}
+        y2={yBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={xL}
+        y1={yBot + 8}
+        x2={xL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* X ticks */}
+      {xTicksA.map((p) => (
+        <g>
+          <line x1={XA(p)} y1={yBot} x2={XA(p)} y2={yBot + 5} class="tick" />
+          <text x={XA(p)} y={yBot + 20} class="tick-label" text-anchor="middle">
+            {p === 0 || p === 1 ? String(p) : p.toFixed(2).replace(/0$/, '')}
+          </text>
+        </g>
+      ))}
+
+      {/* Crisp axis labels */}
+      <text x={(xL + xR) / 2} y="458" class="axis-label" text-anchor="middle">
+        score <tspan class="math">p</tspan>
+      </text>
+      <text
+        x="34"
+        y={(yTop + yBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 34 ${(yTop + yBot) / 2})`}
+      >
+        tickets
+      </text>
+
+      {/* Region labels */}
+      <text x="224" y="100" class="annot annot-red" font-weight="700" text-anchor="middle">
+        Backlog
+      </text>
+      <text x="224" y="118" class="annot-sub annot-red" text-anchor="middle">
+        blind spot
+      </text>
+
+      <text x="462" y="168" class="annot" fill="#525252" font-weight="700" text-anchor="middle">
+        Flagged
+      </text>
+      <line
+        x1="462"
+        y1="178"
+        x2="450"
+        y2="294"
+        stroke="#525252"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+    </g>
+
+    {/* ============================================================
+        STEP 1: Panel (b) — Flagged only (0.0) vs. Actual (64.1)
+       ============================================================ */}
+    <g data-step="1">
+      {/* Subtle horizontal guides */}
+      <line x1={bxL} y1={yTop} x2={bxR} y2={yTop} class="guide" />
+      <line x1={bxL} y1={YB(40)} x2={bxR} y2={YB(40)} class="guide" />
+
+      {/* Axes */}
+      <line x1={bxL - 6} y1={yBot} x2={bxR} y2={yBot} class="axis" />
+      <line
+        x1={bxL}
+        y1={yBot + 8}
+        x2={bxL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* Y ticks */}
+      {yTicksB.map((v) => (
+        <g>
+          <line x1={bxL - 5} y1={YB(v)} x2={bxL} y2={YB(v)} class="tick" />
+          <text x={bxL - 10} y={YB(v) + 4.5} class="tick-label" text-anchor="end">
+            {String(v)}
+          </text>
+        </g>
+      ))}
+      <text
+        x="594"
+        y={(yTop + yBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 594 ${(yTop + yBot) / 2})`}
+      >
+        misses / 500 tickets
+      </text>
+
+      {/* Bar 1: Flagged only — 0.0 (red) */}
+      <line x1={b1X} y1={yBot} x2={b1X + barW} y2={yBot} stroke="#b91c1c" stroke-width="3.5" />
+      <text x={b1Mid} y={yBot - 14} class="bar-pct annot-red" text-anchor="middle">
+        0.0
+      </text>
+      <text x={b1Mid} y={yBot + 24} class="axis-label annot-red" text-anchor="middle">
+        Flagged only
+      </text>
+
+      {/* Bar 2: Actual — 64.1 (red hatch) */}
+      <rect
+        x={b2X}
+        y={yActual}
+        width={barW}
+        height={yBot - yActual}
+        fill={`url(#${idPrefix}-hatch-red)`}
+        stroke="#b91c1c"
+        stroke-width="1.6"
+      />
+      <text x={b2Mid} y={yActual - 12} class="bar-pct annot-red" text-anchor="middle">
+        64.1
+      </text>
+      <text x={b2Mid} y={yBot + 24} class="axis-label" text-anchor="middle">
+        Actual
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 2: Panel (a) — 3% audit ribbon (w = 33.3)
+       ============================================================ */}
+    <g data-step="2">
+      <path d={auditSliceAreaPath} fill="#ffffff" stroke="none" />
+      <path d={auditSliceAreaPath} fill="#1a3673" fill-opacity="0.28" stroke="none" />
+      <path d={auditSliceLinePath} fill="none" stroke="#1a3673" stroke-width="1.65" />
+
+      {auditSamplePs.map((p) => (
+        <circle
+          cx={XA(p)}
+          cy={YA(density(p) * 0.027)}
+          r="2.2"
+          fill="#1a3673"
+        />
+      ))}
+
+      {/* Clean white-masked callout pointing to 3% audit ribbon */}
+      <rect x="148" y="250" width="152" height="46" fill="#ffffff" stroke="#1a3673" stroke-width="0.95" />
+      <text x="224" y="269" class="annot annot-blue" font-weight="700" text-anchor="middle">
+        3% audit
+      </text>
+      <text x="224" y="287" class="annot-sub annot-blue" text-anchor="middle">
+        <tspan class="math">w</tspan> = 33.3
+      </text>
+      <line
+        x1="224"
+        y1="296"
+        x2="224"
+        y2={YA(density(0.32) * 0.055) - 4}
+        stroke="#1a3673"
+        stroke-width="1.25"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+    </g>
+
+    {/* ============================================================
+        STEP 3: Panel (b) — 3% audit bar (66.7, with whisker)
+       ============================================================ */}
+    <g data-step="3">
+      {/* Dashed reference line from Actual (64.1) */}
+      <line
+        x1={b2X + barW}
+        y1={yActual}
+        x2={b3X + barW + 10}
+        y2={yActual}
+        stroke="#525252"
+        stroke-width="1"
+        stroke-dasharray="3.5 3"
+      />
+
+      {/* Bar 3: 3% audit — 66.7 (blue) */}
+      <rect
+        x={b3X}
+        y={yAudit}
+        width={barW}
+        height={yBot - yAudit}
+        fill="#1a3673"
+        fill-opacity="0.13"
+        stroke="#1a3673"
+        stroke-width="1.65"
+      />
+
+      {/* Subtle error whisker */}
+      <line x1={b3Mid} y1={yErrHi} x2={b3Mid} y2={yErrLo} stroke="#1a3673" stroke-width="1.3" />
+      <line x1={b3Mid - 7} y1={yErrHi} x2={b3Mid + 7} y2={yErrHi} stroke="#1a3673" stroke-width="1.3" />
+      <line x1={b3Mid - 7} y1={yErrLo} x2={b3Mid + 7} y2={yErrLo} stroke="#1a3673" stroke-width="1.3" />
+
+      <text x={b3Mid} y={yErrHi - 12} class="bar-pct annot-blue" text-anchor="middle">
+        66.7
+      </text>
+      <text x={b3Mid} y={yBot + 24} class="axis-label annot-blue" text-anchor="middle">
+        3% audit
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  // Self-contained click-by-click controller for any [data-stepped] figure.
+  // Exposes CustomEvent 'stepchange' and honors deck-level navigation when nested.
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    // Expose imperative setter on the element for slide-deck keyboard control
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

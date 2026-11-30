@@ -1,0 +1,230 @@
+---
+/**
+ * Slide 10: Which box, when? — bare LaTeX booktabs table, zero prose footer.
+ *
+ * Pure academic LaTeX booktabs typography (\toprule, \midrule, \bottomrule,
+ * zero vertical rules, large back-row type, blue left bracket on + Platt rows).
+ *
+ * Click-by-click layers:
+ *   step 0: Header rules + Row 1 (Known rule -> Plain code, None T = 0)
+ *   step 1: Row 2 (Tabular + 800+ -> LogReg / GBM, + Platt)
+ *   step 2: Row 3 (Text + 200+ -> EG2 + L2 head, + Platt)
+ *   step 3: Row 4 (New, 0-50 labels -> Jev / logprobs, + Platt + 3%) + blue bracket
+ */
+import './pgfplots.css';
+
+interface Props {
+  /** Initial revealed step (0..3). Pass 3 for static/complete rendering. */
+  initialStep?: number;
+  /** Unique SVG defs prefix when rendering multiple figures per page. */
+  idPrefix?: string;
+  /** Show subtle typographic step selector below the SVG. */
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's10', showSteps = true } = Astro.props;
+
+// ---- Bare LaTeX booktabs geometry ----
+const xL = 52;
+const xR = 1068;
+
+// Column left x-coordinates (zero vertical rules)
+const c1 = 64;  // When you have...
+const c2 = 330; // Reach for...
+const c3 = 604; // Honesty layer
+const c4 = 834; // NOLA 311
+
+// Horizontal booktabs rules
+const yTopRule = 64;
+const yHeader = 104;
+const yMidRule = 124;
+const yBotRule = 434;
+
+// Row baselines (74px vertical rhythm)
+const rowY = [176, 250, 324, 398];
+
+const stepLabels = [
+  '1. Plain code',
+  '2. Tabular (+ Platt)',
+  '3. EG2 (+ Platt)',
+  '4. Jev (+ Platt + 3%)',
+];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="3"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Bare LaTeX booktabs table comparing four regimes: Known rule with Plain code and None (T = 0); Tabular plus 800+ with LogReg or GBM and + Platt; Text plus 200+ with EG2 plus L2 head and + Platt; and New 0 to 50 labels with Jev or logprobs and + Platt plus 3 percent."
+  >
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Booktabs rules, headers, and Row 1 (Known rule)
+       ============================================================ */}
+    <g data-step="0">
+      {/* \toprule */}
+      <line x1={xL} y1={yTopRule} x2={xR} y2={yTopRule} stroke="#000000" stroke-width="2.1" />
+
+      {/* Column headers */}
+      <text x={c1} y={yHeader} font-size="19" font-weight="700">
+        When you have…
+      </text>
+      <text x={c2} y={yHeader} font-size="19" font-weight="700">
+        Reach for…
+      </text>
+      <text x={c3} y={yHeader} font-size="19" font-weight="700" class="annot-blue">
+        Honesty layer
+      </text>
+      <text x={c4} y={yHeader} font-size="19" font-weight="700">
+        NOLA 311
+      </text>
+
+      {/* \midrule */}
+      <line x1={xL} y1={yMidRule} x2={xR} y2={yMidRule} stroke="#000000" stroke-width="1.0" />
+
+      {/* \bottomrule */}
+      <line x1={xL} y1={yBotRule} x2={xR} y2={yBotRule} stroke="#000000" stroke-width="2.1" />
+
+      {/* Row 1 */}
+      <text x={c1} y={rowY[0]} font-size="21" font-weight="700">
+        Known rule
+      </text>
+      <text x={c2} y={rowY[0]} font-size="21">
+        Plain code
+      </text>
+      <text x={c3} y={rowY[0]} font-size="21">
+        None (<tspan class="math">T</tspan> = 0)
+      </text>
+      <text x={c4} y={rowY[0]} font-size="21">
+        Dedup / district
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 1: Row 2 (Tabular + 800+)
+       ============================================================ */}
+    <g data-step="1">
+      <text x={c1} y={rowY[1]} font-size="21" font-weight="700">
+        Tabular + 800+
+      </text>
+      <text x={c2} y={rowY[1]} font-size="21">
+        LogReg / GBM
+      </text>
+      <text x={c3} y={rowY[1]} font-size="22" class="annot-blue" font-weight="700">
+        + Platt
+      </text>
+      <text x={c4} y={rowY[1]} font-size="21">
+        311 metadata
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 2: Row 3 (Text + 200+)
+       ============================================================ */}
+    <g data-step="2">
+      <text x={c1} y={rowY[2]} font-size="21" font-weight="700">
+        Text + 200+
+      </text>
+      <text x={c2} y={rowY[2]} font-size="21">
+        EG2 + L2 head
+      </text>
+      <text x={c3} y={rowY[2]} font-size="22" class="annot-blue" font-weight="700">
+        + Platt
+      </text>
+      <text x={c4} y={rowY[2]} font-size="21">
+        Caller prose
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 3: Row 4 (New, 0-50 labels) + crisp blue bracket
+       ============================================================ */}
+    <g data-step="3">
+      <text x={c1} y={rowY[3]} font-size="21" font-weight="700">
+        New, 0–50 labels
+      </text>
+      <text x={c2} y={rowY[3]} font-size="21">
+        Jev / logprobs
+      </text>
+      <text x={c3} y={rowY[3]} font-size="22" class="annot-blue" font-weight="700">
+        + Platt + 3%
+      </text>
+      <text x={c4} y={rowY[3]} font-size="21">
+        Zero-shot / fan-out
+      </text>
+
+      {/* Crisp blue left bracket uniting the three "+ Platt" rows */}
+      <path
+        d={`M${c3 - 10} ${rowY[1] - 20} L${c3 - 18} ${rowY[1] - 20} L${c3 - 18} ${rowY[3] + 10} L${c3 - 10} ${rowY[3] + 10}`}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="1.65"
+      />
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

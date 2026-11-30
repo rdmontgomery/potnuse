@@ -1,0 +1,618 @@
+---
+/**
+ * Slide 4: Small data + big model — Cover's theorem wall.
+ * Panel (a): 2-D embedding slice with 6 linearly separable tickets, unpenalized hard wall
+ *            (no L2, T -> 0), and real NOLA 311 6-ticket EG2 result (99% extreme, 39% wrong).
+ * Panel (b): Real 271M EG2 (d = 768) Cover sweep on NOLA 311: test ECE vs n/d (log scale),
+ *            red-hatched n < 2d zone, Cover line at n = 2d, unpenalized vs L2 curves.
+ *
+ * Bare LaTeX pgfplots / TikZ aesthetic — minimal text, visual-first for live narration:
+ * - Pure white ground, Computer Modern / Latin Modern typography
+ * - Thin black axes with stealth arrowheads, vector diagonal hatching, zero gradients/chrome
+ * - #1a3673 (blue) for real emergencies / L2 curve
+ * - #b91c1c (red) for backlog / unpenalized hard wall / n < 2d Cover zone
+ *
+ * Click-by-click layers:
+ *   step 0: Panel (a) 2-D embedding slice + test tickets + 6 training tickets
+ *   step 1: Unpenalized hyperplane (no L2, T -> 0) + error halos + 99% extreme · 39% wrong
+ *   step 2: Panel (b) Cover sweep (n < 2d hatch, n = 2d Cover line, real no-L2 ECE points)
+ *   step 3: Real L2 ECE curve
+ */
+import './pgfplots.css';
+
+interface Props {
+  /** Initial revealed step (0..3). Pass 3 for static/complete rendering. */
+  initialStep?: number;
+  /** Unique SVG defs prefix when rendering multiple figures per page. */
+  idPrefix?: string;
+  /** Show subtle typographic step selector below the SVG. */
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's4', showSteps = true } = Astro.props;
+
+const toPath = (pts: Array<[number, number]>) =>
+  pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
+
+// ---- Panel (a): 2-D embedding slice u in [-3.2, 3.2], v in [-2.4, 2.4] ----
+const axL = 70;
+const axR = 508;
+const aPlotW = axR - axL; // 438
+const ayTop = 52;
+const ayBot = 408;
+const aPlotH = ayBot - ayTop; // 356
+
+const uMin = -3.2;
+const uMax = 3.2;
+const vMin = -2.4;
+const vMax = 2.4;
+
+const AX = (u: number) => +(axL + ((u - uMin) / (uMax - uMin)) * aPlotW).toFixed(2);
+const AY = (v: number) => +(ayBot - ((v - vMin) / (vMax - vMin)) * aPlotH).toFixed(2);
+
+const slope = 0.35;
+const normLen = Math.hypot(1, slope);
+const signedDist = (u: number, v: number) => (u - slope * v) / normLen;
+
+// 6 linearly separable training tickets
+const trainTickets: Array<{ u: number; v: number; y: 0 | 1 }> = [
+  { u: 1.05, v: 1.05, y: 1 },
+  { u: 1.95, v: 0.25, y: 1 },
+  { u: 0.92, v: -1.15, y: 1 },
+  { u: -1.15, v: 0.85, y: 0 },
+  { u: -1.85, v: -0.25, y: 0 },
+  { u: -1.05, v: -1.35, y: 0 },
+];
+
+// 36 deterministic test tickets showing overlap across the hard wall
+const rawTestTickets: Array<{ u: number; v: number; y: 0 | 1 }> = [
+  { u: 2.75, v: 1.25, y: 1 },
+  { u: 2.35, v: 1.15, y: 1 },
+  { u: 1.50, v: 0.65, y: 1 },
+  { u: 2.65, v: 0.55, y: 1 },
+  { u: 1.25, v: 0.15, y: 1 },
+  { u: 2.45, v: -0.35, y: 1 },
+  { u: 1.65, v: -0.60, y: 1 },
+  { u: 2.80, v: -1.05, y: 1 },
+  { u: 2.15, v: -1.45, y: 1 },
+  { u: 1.20, v: -1.85, y: 1 },
+  { u: 0.72, v: -0.25, y: 1 },
+  { u: 0.65, v: 0.72, y: 1 },
+  { u: -2.65, v: 0.95, y: 0 },
+  { u: -2.30, v: 0.35, y: 0 },
+  { u: -1.55, v: 0.40, y: 0 },
+  { u: -2.80, v: -0.30, y: 0 },
+  { u: -1.25, v: -0.25, y: 0 },
+  { u: -2.55, v: -0.95, y: 0 },
+  { u: -1.95, v: -1.35, y: 0 },
+  { u: -2.70, v: -1.80, y: 0 },
+  { u: -2.15, v: -1.85, y: 0 },
+  { u: -0.78, v: 0.28, y: 0 },
+  { u: -0.52, v: 1.35, y: 0 },
+  { u: -0.75, v: -0.70, y: 0 },
+  { u: 0.44, v: 1.15, y: 1 },
+  { u: -0.10, v: 0.08, y: 1 },
+  { u: -0.38, v: -0.82, y: 1 },
+  { u: 0.16, v: 0.65, y: 0 },
+  { u: 0.02, v: -0.35, y: 0 },
+  { u: -0.42, v: -1.30, y: 0 },
+  // Wrong at extreme confidence
+  { u: 1.45, v: 1.45, y: 0 },
+  { u: 1.18, v: -0.55, y: 0 },
+  { u: 1.55, v: -1.45, y: 0 },
+  { u: -0.58, v: 0.85, y: 1 },
+  { u: -1.38, v: -0.75, y: 1 },
+  { u: -1.10, v: 0.05, y: 1 },
+];
+
+const wallBand = 0.22;
+const testTickets = rawTestTickets.map((pt) => {
+  const s = signedDist(pt.u, pt.v);
+  const wrongAtExtreme = (s > wallBand && pt.y === 0) || (s < -wallBand && pt.y === 1);
+  return {
+    ...pt,
+    cx: AX(pt.u),
+    cy: AY(pt.v),
+    s,
+    wrongAtExtreme,
+  };
+});
+
+const wallOffsetU = wallBand * normLen;
+const linePts = (du: number) => ({
+  x1: AX(slope * vMin + du),
+  y1: AY(vMin),
+  x2: AX(slope * vMax + du),
+  y2: AY(vMax),
+});
+const wallLine = linePts(0);
+const p99Line = linePts(wallOffsetU);
+const p01Line = linePts(-wallOffsetU);
+
+// ---- Panel (b): Real 271M EG2 (d = 768) Cover sweep on NOLA 311 ----
+const bxL = 626;
+const bxR = 1076;
+const bPlotW = bxR - bxL; // 450
+const byTop = 52;
+const byBot = 408;
+const bPlotH = byBot - byTop; // 356
+
+const rMin = 0.03;
+const rMax = 4;
+const logMin = Math.log2(rMin);
+const logMax = Math.log2(rMax);
+const eceMax = 0.45;
+
+const BX = (r: number) => +(bxL + ((Math.log2(r) - logMin) / (logMax - logMin)) * bPlotW).toFixed(2);
+const BY = (ece: number) => +(byBot - (ece / eceMax) * bPlotH).toFixed(2);
+
+const xCover = BX(2); // n = 2d
+
+// Real empirical Cover sweep points (n/d, ece_wall, ece_ridge) from results.json
+const coverData: Array<{ r: number; wall: number; ridge: number }> = [
+  { r: 0.033, wall: 0.423, ridge: 0.093 },
+  { r: 0.065, wall: 0.420, ridge: 0.150 },
+  { r: 0.130, wall: 0.374, ridge: 0.137 },
+  { r: 0.260, wall: 0.288, ridge: 0.127 },
+  { r: 0.521, wall: 0.203, ridge: 0.108 },
+  { r: 1.042, wall: 0.168, ridge: 0.130 },
+  { r: 2.083, wall: 0.141, ridge: 0.124 },
+];
+
+const wallPts = coverData.map((d): [number, number] => [BX(d.r), BY(d.wall)]);
+const ridgePts = coverData.map((d): [number, number] => [BX(d.r), BY(d.ridge)]);
+const hardCurvePath = toPath(wallPts);
+const l2CurvePath = toPath(ridgePts);
+
+const rTicks = [0.05, 0.1, 0.25, 0.5, 1, 2];
+const eceTicks = [0, 0.1, 0.2, 0.3, 0.4];
+
+const stepLabels = ['1. 6 tickets', '2. Hard wall', '3. Cover (n / d)', '4. L2'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="3"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Two-panel Cover theorem diagram. Left panel shows a 2-D embedding slice with 6 training tickets sliced by an unpenalized hard wall producing 99 percent extreme calls with 39 percent wrong. Right panel plots real 271M EG2 test ECE versus n over d on a log scale with the Cover line at n equals 2d, comparing no L2 against L2."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#b91c1c" stroke-width="0.95" stroke-opacity="0.50" />
+      </pattern>
+
+      <clipPath id={`${idPrefix}-clip-a`}>
+        <rect x={axL} y={ayTop} width={aPlotW} height={aPlotH} />
+      </clipPath>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Panel (a) 2-D embedding slice + test & 6 train tickets
+       ============================================================ */}
+    <g data-step="0">
+      <line x1={axL} y1={ayTop} x2={axR} y2={ayTop} class="guide" />
+      <line x1={axR} y1={ayTop} x2={axR} y2={ayBot} class="guide" />
+      <line x1={AX(0)} y1={ayTop} x2={AX(0)} y2={ayBot} class="guide" />
+      <line x1={axL} y1={AY(0)} x2={axR} y2={AY(0)} class="guide" />
+
+      <line
+        x1={axL - 8}
+        y1={ayBot}
+        x2={axR + 18}
+        y2={ayBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={axL}
+        y1={ayBot + 8}
+        x2={axL}
+        y2={ayTop - 20}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      <text x={(axL + axR) / 2} y={ayBot + 26} font-size="16.5" text-anchor="middle">
+        <tspan class="math">e</tspan><tspan dy="3" font-size="11">1</tspan>
+      </text>
+      <text x="44" y={(ayTop + ayBot) / 2 + 5} font-size="16.5" text-anchor="middle">
+        <tspan class="math">e</tspan><tspan dy="3" font-size="11">2</tspan>
+      </text>
+
+      {testTickets.map((pt) =>
+        pt.y === 1 ? (
+          <circle cx={pt.cx} cy={pt.cy} r="3.4" fill="#1a3673" fill-opacity="0.58" />
+        ) : (
+          <circle
+            cx={pt.cx}
+            cy={pt.cy}
+            r="3.4"
+            fill="#ffffff"
+            stroke="#b91c1c"
+            stroke-width="1.3"
+            stroke-opacity="0.72"
+          />
+        ),
+      )}
+
+      {trainTickets.map((pt) => (
+        <circle
+          cx={AX(pt.u)}
+          cy={AY(pt.v)}
+          r="6.4"
+          fill={pt.y === 1 ? '#1a3673' : '#b91c1c'}
+          stroke="#000000"
+          stroke-width="1.6"
+        />
+      ))}
+
+      {/* Minimal borderless legend */}
+      <g transform="translate(86, 72)">
+        <circle cx="0" cy="0" r="3.4" fill="#1a3673" fill-opacity="0.65" />
+        <circle cx="15" cy="0" r="5.4" fill="#1a3673" stroke="#000000" stroke-width="1.35" />
+        <text x="28" y="5" font-size="14.5" class="annot-blue">
+          real
+        </text>
+      </g>
+      <g transform="translate(86, 95)">
+        <circle cx="0" cy="0" r="3.4" fill="#ffffff" stroke="#b91c1c" stroke-width="1.3" />
+        <circle cx="15" cy="0" r="5.4" fill="#b91c1c" stroke="#000000" stroke-width="1.35" />
+        <text x="28" y="5" font-size="14.5" class="annot-red">
+          backlog
+        </text>
+      </g>
+    </g>
+
+    {/* ============================================================
+        STEP 1: Unpenalized hard wall (no L2, T -> 0) + 99% extreme · 39% wrong
+       ============================================================ */}
+    <g data-step="1">
+      <g clip-path={`url(#${idPrefix}-clip-a)`}>
+        <line
+          x1={p01Line.x1}
+          y1={p01Line.y1}
+          x2={p01Line.x2}
+          y2={p01Line.y2}
+          stroke="#b91c1c"
+          stroke-width="1.1"
+          stroke-dasharray="3.5 3"
+        />
+        <line
+          x1={p99Line.x1}
+          y1={p99Line.y1}
+          x2={p99Line.x2}
+          y2={p99Line.y2}
+          stroke="#1a3673"
+          stroke-width="1.1"
+          stroke-dasharray="3.5 3"
+        />
+        <line
+          x1={wallLine.x1}
+          y1={wallLine.y1}
+          x2={wallLine.x2}
+          y2={wallLine.y2}
+          stroke="#000000"
+          stroke-width="2.15"
+        />
+      </g>
+
+      {testTickets
+        .filter((pt) => pt.wrongAtExtreme)
+        .map((pt) => (
+          <g>
+            <circle
+              cx={pt.cx}
+              cy={pt.cy}
+              r="9.2"
+              fill={`url(#${idPrefix}-hatch-red)`}
+              stroke="#b91c1c"
+              stroke-width="1.1"
+            />
+            {pt.y === 1 ? (
+              <circle cx={pt.cx} cy={pt.cy} r="3.4" fill="#1a3673" />
+            ) : (
+              <circle cx={pt.cx} cy={pt.cy} r="3.4" fill="#ffffff" stroke="#b91c1c" stroke-width="1.35" />
+            )}
+          </g>
+        ))}
+
+      {/* Wall label */}
+      <text x={wallLine.x2 + 26} y="76" font-size="16.5" font-weight="700" class="annot-red">
+        no L2
+      </text>
+      <text x={wallLine.x2 + 26} y="96" font-size="15.5" class="annot-red">
+        <tspan class="math">T</tspan> → 0
+      </text>
+      <line
+        x1={wallLine.x2 + 20}
+        y1="72"
+        x2={wallLine.x2 + 3}
+        y2="72"
+        stroke="#b91c1c"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+
+      {/* Contour labels near bottom of wall */}
+      <text x={p01Line.x1 - 8} y={ayBot - 10} font-size="14.5" class="annot-red" text-anchor="end">
+        <tspan class="math">p</tspan> = 0.01
+      </text>
+      <text x={p99Line.x1 + 8} y={ayBot - 10} font-size="14.5" class="annot-blue" text-anchor="start">
+        <tspan class="math">p</tspan> = 0.99
+      </text>
+
+      {/* Real NOLA 311 6-ticket EG2 callout */}
+      <text x={(axL + axR) / 2} y={ayBot + 56} font-size="16.5" font-weight="700" class="annot-red" text-anchor="middle">
+        99% extreme · 39% wrong
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 2: Panel (b) — Real 271M EG2 Cover sweep (no L2)
+       ============================================================ */}
+    <g data-step="2">
+      {/* Diagonal red-hatched Cover separable zone (n < 2d) */}
+      <rect
+        x={bxL}
+        y={byTop}
+        width={xCover - bxL}
+        height={bPlotH}
+        fill={`url(#${idPrefix}-hatch-red)`}
+        stroke="none"
+      />
+
+      <line x1={bxL} y1={byTop} x2={bxR} y2={byTop} class="guide" />
+      <line x1={bxR} y1={byTop} x2={bxR} y2={byBot} class="guide" />
+
+      {/* Vertical dashed Cover threshold at n = 2d */}
+      <line
+        x1={xCover}
+        y1={byTop}
+        x2={xCover}
+        y2={byBot}
+        stroke="#b91c1c"
+        stroke-width="1.4"
+        stroke-dasharray="5 3.5"
+      />
+
+      {/* Panel (b) axes */}
+      <line
+        x1={bxL - 8}
+        y1={byBot}
+        x2={bxR + 18}
+        y2={byBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={bxL}
+        y1={byBot + 8}
+        x2={bxL}
+        y2={byTop - 20}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* Log-scale X ticks */}
+      {rTicks.map((r) => (
+        <g>
+          <line x1={BX(r)} y1={byBot} x2={BX(r)} y2={byBot + 5} class="tick" />
+          <text
+            x={BX(r)}
+            y={byBot + 22}
+            font-size="14.5"
+            class={r === 2 ? 'annot-red' : ''}
+            font-weight={r === 2 ? '700' : undefined}
+            text-anchor="middle"
+          >
+            {String(r)}
+          </text>
+        </g>
+      ))}
+
+      {/* Linear Y ticks (0.00 .. 0.40) */}
+      {eceTicks.map((e) => (
+        <g>
+          <line x1={bxL - 5} y1={BY(e)} x2={bxL} y2={BY(e)} class="tick" />
+          <text x={bxL - 10} y={BY(e) + 5} font-size="14.5" text-anchor="end">
+            {e.toFixed(2)}
+          </text>
+        </g>
+      ))}
+
+      {/* Crisp axis labels */}
+      <text x={(bxL + bxR) / 2} y={byBot + 52} font-size="17" text-anchor="middle">
+        <tspan class="math">n</tspan> / <tspan class="math">d</tspan>
+      </text>
+      <text
+        x="562"
+        y={(byTop + byBot) / 2}
+        font-size="16.5"
+        text-anchor="middle"
+        transform={`rotate(-90 562 ${(byTop + byBot) / 2})`}
+      >
+        test ECE
+      </text>
+
+      {/* Real unpenalized hard-wall ECE curve (red) */}
+      <path
+        d={hardCurvePath}
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="2.35"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      {wallPts.map(([cx, cy]) => (
+        <circle cx={cx} cy={cy} r="4.2" fill="#b91c1c" stroke="#ffffff" stroke-width="1.2" />
+      ))}
+
+      {/* Zone label (n < 2d) with crisp white mask over open upper-right hatched space */}
+      <rect x="900" y="62" width="94" height="28" fill="#ffffff" />
+      <text x="947" y="82" font-size="16" font-weight="700" class="annot-red" text-anchor="middle">
+        <tspan class="math">n</tspan> &lt; 2<tspan class="math">d</tspan>
+      </text>
+
+      {/* Cover line label */}
+      <text x={xCover + 8} y={byTop + 22} font-size="16" font-weight="700" class="annot-red">
+        <tspan class="math">n</tspan> = 2<tspan class="math">d</tspan>
+      </text>
+      <text x={xCover + 8} y={byTop + 41} font-size="14.5" class="annot-sub">
+        Cover
+      </text>
+
+      {/* Unpenalized curve callout */}
+      <rect x="854" y="152" width="76" height="28" fill="#ffffff" />
+      <text x="892" y="172" font-size="16.5" font-weight="700" class="annot-red" text-anchor="middle">
+        no L2
+      </text>
+      <line
+        x1="882"
+        y1="180"
+        x2="862"
+        y2="208"
+        stroke="#b91c1c"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+    </g>
+
+    {/* ============================================================
+        STEP 3: Real L2-regularized ECE curve
+       ============================================================ */}
+    <g data-step="3">
+      <path
+        d={l2CurvePath}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="2.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      {ridgePts.map(([cx, cy]) => (
+        <circle cx={cx} cy={cy} r="4.2" fill="#1a3673" stroke="#ffffff" stroke-width="1.2" />
+      ))}
+
+      {/* Crisp white mask + L2 callout */}
+      <rect x="774" y="356" width="64" height="28" fill="#ffffff" />
+      <text x="806" y="376" font-size="16.5" font-weight="700" class="annot-blue" text-anchor="middle">
+        L2
+      </text>
+      <line
+        x1="806"
+        y1="356"
+        x2="806"
+        y2="314"
+        stroke="#1a3673"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

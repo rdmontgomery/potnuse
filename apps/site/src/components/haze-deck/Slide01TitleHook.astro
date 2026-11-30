@@ -1,0 +1,308 @@
+---
+/**
+ * Slide 1: NOLA 311 fork + 8/10 frequency contract (roadmap dropped).
+ *
+ * Bare LaTeX TikZ aesthetic — minimal text, pure visual for live narration.
+ *   step 0: NOLA 311 ticket -> model (p = 0.80) -> Resolved (< 6 mo) / 6-Month Backlog
+ *   step 1: 10 large squares (8 blue resolved + 2 red-hatched backlog)
+ */
+import './pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's1', showSteps = true } = Astro.props;
+
+// ---- Step 1: 10-square frequency contract (generously centered) ----
+const sqSize = 48;
+const sqGap = 15;
+const sqStep = sqSize + sqGap; // 63
+const sqStartX = 276; // 10 squares span 276..891
+const sqY = 292;
+const squares = Array.from({ length: 10 }, (_, idx) => ({
+  idx,
+  x: sqStartX + idx * sqStep,
+  isResolved: idx < 8,
+}));
+
+const blueLeft = squares[0].x;
+const blueRight = squares[7].x + sqSize;
+const blueMid = (blueLeft + blueRight) / 2;
+
+const redLeft = squares[8].x;
+const redRight = squares[9].x + sqSize;
+const redMid = (redLeft + redRight) / 2;
+
+const stepLabels = ['1. Triage', '2. 8 / 10'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="1"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="New Orleans 311 flooding ticket scored p equals 0.80 splitting to Resolved under 6 months or 6-Month Backlog, followed by 8 blue and 2 red-hatched squares."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#b91c1c" stroke-width="0.95" stroke-opacity="0.62" />
+      </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Ticket -> model (p = 0.80) -> Resolved (< 6 mo) / 6-Month Backlog
+       ============================================================ */}
+    <g data-step="0">
+      <rect
+        x="64"
+        y="84"
+        width="326"
+        height="88"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.35"
+      />
+      <text x="227" y="122" font-size="18.5" font-weight="700" text-anchor="middle">
+        Drainage — Street Flooding
+      </text>
+      <text x="227" y="149" class="annot-sub code" text-anchor="middle">
+        2400 N Broad St
+      </text>
+
+      <line
+        x1="390"
+        y1="128"
+        x2="458"
+        y2="128"
+        stroke="#000000"
+        stroke-width="1.3"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      <rect
+        x="466"
+        y="84"
+        width="204"
+        height="88"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.75"
+      />
+      <text x="568" y="116" class="code" font-size="15.5" font-weight="700" text-anchor="middle">
+        model
+      </text>
+      <line x1="490" y1="128" x2="646" y2="128" stroke="#d4d4d4" stroke-width="0.9" />
+      <text x="568" y="157" font-size="23" font-weight="700" text-anchor="middle">
+        <tspan class="math">p</tspan> = <tspan class="annot-blue">0.80</tspan>
+      </text>
+
+      <path
+        d="M 670 116 L 724 116 L 724 90 L 780 90"
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="1.5"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+      <text x="752" y="79" class="annot-sub annot-blue" text-anchor="middle">
+        <tspan class="math">p</tspan> ≥ <tspan class="math">τ</tspan>
+      </text>
+
+      <path
+        d="M 670 140 L 724 140 L 724 166 L 780 166"
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="1.5"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+      <text x="752" y="187" class="annot-sub annot-red" text-anchor="middle">
+        <tspan class="math">p</tspan> &lt; <tspan class="math">τ</tspan>
+      </text>
+
+      <rect
+        x="788"
+        y="62"
+        width="268"
+        height="54"
+        fill="#1a3673"
+        fill-opacity="0.10"
+        stroke="#1a3673"
+        stroke-width="1.55"
+      />
+      <text x="922" y="95" font-size="18.5" class="annot-blue" font-weight="700" text-anchor="middle">
+        Resolved (&lt; 6 mo)
+      </text>
+
+      <rect
+        x="788"
+        y="138"
+        width="268"
+        height="54"
+        fill={`url(#${idPrefix}-hatch-red)`}
+        stroke="#b91c1c"
+        stroke-width="1.55"
+      />
+      <rect x="820" y="149" width="204" height="32" fill="#ffffff" />
+      <text x="922" y="171" font-size="18.5" class="annot-red" font-weight="700" text-anchor="middle">
+        6-Month Backlog
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 1: 10 squares (8 resolved + 2 backlog)
+       ============================================================ */}
+    <g data-step="1">
+      <text x="200" y={sqY + sqSize / 2 + 7} font-size="21" font-weight="700" text-anchor="end">
+        <tspan class="math">p</tspan> = <tspan class="annot-blue">0.80</tspan>
+      </text>
+      <line
+        x1="212"
+        y1={sqY + sqSize / 2}
+        x2={sqStartX - 12}
+        y2={sqY + sqSize / 2}
+        stroke="#000000"
+        stroke-width="1.3"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {squares.map((sq) => (
+        <rect
+          x={sq.x}
+          y={sqY}
+          width={sqSize}
+          height={sqSize}
+          fill={sq.isResolved ? '#1a3673' : `url(#${idPrefix}-hatch-red)`}
+          stroke={sq.isResolved ? '#1a3673' : '#b91c1c'}
+          stroke-width={sq.isResolved ? '1.35' : '1.55'}
+        />
+      ))}
+
+      <path
+        d={`M ${blueLeft} ${sqY + sqSize + 10} L ${blueLeft} ${sqY + sqSize + 20} L ${blueRight} ${sqY + sqSize + 20} L ${blueRight} ${sqY + sqSize + 10} M ${blueMid} ${sqY + sqSize + 20} L ${blueMid} ${sqY + sqSize + 28}`}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="1.25"
+      />
+      <text x={blueMid} y={sqY + sqSize + 52} font-size="19" font-weight="700" class="annot-blue" text-anchor="middle">
+        8 resolved
+      </text>
+
+      <path
+        d={`M ${redLeft} ${sqY + sqSize + 10} L ${redLeft} ${sqY + sqSize + 20} L ${redRight} ${sqY + sqSize + 20} L ${redRight} ${sqY + sqSize + 10} M ${redMid} ${sqY + sqSize + 20} L ${redMid} ${sqY + sqSize + 28}`}
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="1.25"
+      />
+      <text x={redMid} y={sqY + sqSize + 52} font-size="19" font-weight="700" class="annot-red" text-anchor="middle">
+        2 backlog
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

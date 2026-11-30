@@ -1,0 +1,246 @@
+---
+/**
+ * Slide 5: The Substitution — rand() -> model.predict().
+ * Bare code + type signature + minimal label contrast. Zero narration.
+ */
+import '@/components/haze-deck/pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 't5', showSteps = true } = Astro.props;
+
+const leftBox = { x: 64, y: 84, w: 446, h: 112 };
+const rightBox = { x: 610, y: 84, w: 446, h: 112 };
+const leftCx = leftBox.x + leftBox.w / 2;
+const rightCx = rightBox.x + rightBox.w / 2;
+
+const stepLabels = ['1. Same type', '2. Different scale'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="1"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Replacing if rand() < 0.1 with if model.predict() < 0.1, both returning float in [0, 1], contrasting a known generator with a ranking score."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    <g data-step="0">
+      <rect
+        x={leftBox.x}
+        y={leftBox.y}
+        width={leftBox.w}
+        height={leftBox.h}
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.5"
+      />
+      <text x={leftCx} y={leftBox.y + 66} class="code" font-size="27" font-weight="700" text-anchor="middle">
+        if rand() &lt; 0.1:
+      </text>
+
+      <line
+        x1="524"
+        y1="140"
+        x2="594"
+        y2="140"
+        stroke="#000000"
+        stroke-width="1.5"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      <rect
+        x={rightBox.x}
+        y={rightBox.y}
+        width={rightBox.w}
+        height={rightBox.h}
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.5"
+      />
+      <text x={rightCx} y={rightBox.y + 66} class="code" font-size="24.5" font-weight="700" text-anchor="middle">
+        if model.predict() &lt; 0.1:
+      </text>
+
+      <path
+        d={`M ${leftCx} 206 L ${leftCx} 236 L ${rightCx} 236 L ${rightCx} 206 M 560 236 L 560 252`}
+        fill="none"
+        stroke="#525252"
+        stroke-width="1.2"
+      />
+      <rect
+        x="408"
+        y="252"
+        width="304"
+        height="38"
+        fill="#ffffff"
+        stroke="#d4d4d4"
+        stroke-width="1.1"
+      />
+      <text x="560" y="277" class="code" font-size="15.5" fill="#000000" text-anchor="middle">
+        () → float ∈ [0.0, 1.0]
+      </text>
+    </g>
+
+    <g data-step="1">
+      <rect x={leftBox.x} y={leftBox.y} width={leftBox.w} height="5" fill="#1a3673" />
+      <rect x={rightBox.x} y={rightBox.y} width={rightBox.w} height="5" fill="#b91c1c" />
+
+      <line
+        x1={leftCx}
+        y1="244"
+        x2={leftCx}
+        y2="322"
+        stroke="#1a3673"
+        stroke-width="1.45"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+      <rect
+        x={leftBox.x}
+        y="330"
+        width={leftBox.w}
+        height="96"
+        fill="#1a3673"
+        fill-opacity="0.06"
+        stroke="#1a3673"
+        stroke-width="1.45"
+      />
+      <text x={leftCx} y="370" font-size="19.5" font-weight="700" class="annot-blue" text-anchor="middle">
+        known generator
+      </text>
+      <text x={leftCx} y="402" font-size="15.5" fill="#525252" text-anchor="middle">
+        <tspan class="math">P</tspan>(<tspan class="code" font-size="14">rand()</tspan> &lt; <tspan class="math">t</tspan>) = <tspan class="math">t</tspan>
+      </text>
+
+      <line
+        x1={rightCx}
+        y1="244"
+        x2={rightCx}
+        y2="322"
+        stroke="#b91c1c"
+        stroke-width="1.45"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+      <rect
+        x={rightBox.x}
+        y="330"
+        width={rightBox.w}
+        height="96"
+        fill="#b91c1c"
+        fill-opacity="0.05"
+        stroke="#b91c1c"
+        stroke-width="1.45"
+      />
+      <text x={rightCx} y="370" font-size="19.5" font-weight="700" class="annot-red" text-anchor="middle">
+        uncalibrated score
+      </text>
+      <text x={rightCx} y="402" font-size="15.5" fill="#525252" text-anchor="middle">
+        rank ≠ probability
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

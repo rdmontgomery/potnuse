@@ -1,0 +1,595 @@
+---
+/**
+ * Slide 3: Hard Wall (T = 0) vs. Leaky Wall (T > 0)
+ * + real NOLA 311 2024–25 audit of the Naive Bayes p >= 0.90 bucket
+ *   (n = 4,689 tickets: 78% real / 22% false).
+ *
+ * Bare LaTeX pgfplots / TikZ aesthetic — minimal text, visual-first for live narration:
+ * - Pure white ground, Computer Modern / Latin Modern typography
+ * - Thin black axes with stealth arrowheads, vector diagonal hatching, zero gradients/chrome
+ * - #1a3673 (blue) for calibrated reality / real emergencies
+ * - #b91c1c (red) for overconfident claim / false-alarm leak
+ *
+ * Click-by-click layers:
+ *   step 0: Axes + Hard Wall (T = 0)
+ *   step 1: Leaky Wall sigma(z/T) + diagonal-hatched e^{-|z|/T} leak tails
+ *   step 2: Cold overconfident model (T_cold << T) + p >= 0.90 cutoff & 0.78 gap
+ *   step 3: Real NOLA 311 p >= 0.90 audit bar (78% real / 22% false, n = 4,689)
+ */
+import './pgfplots.css';
+
+interface Props {
+  /** Initial revealed step (0..3). Pass 3 for static/complete rendering. */
+  initialStep?: number;
+  /** Unique SVG defs prefix when rendering multiple figures per page. */
+  idPrefix?: string;
+  /** Show subtle typographic step selector below the SVG. */
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's3', showSteps = true } = Astro.props;
+
+// ---- Panel (a): logit z in [-6, 6] vs probability p in [0, 1] ----
+const xL = 88;
+const xR = 678;
+const yTop = 58;
+const yBot = 422;
+const plotW = xR - xL; // 590
+const plotH = yBot - yTop; // 364
+const zMin = -6;
+const zMax = 6;
+
+const X = (z: number) => +(xL + ((z - zMin) / (zMax - zMin)) * plotW).toFixed(2);
+const Y = (p: number) => +(yBot - p * plotH).toFixed(2);
+const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
+
+// Real NOLA 311 Naive Bayes fit: T_fit = 1.77 vs cold overconfident T_cold = 0.55
+const T_TRUE = 1.77;
+const T_COLD = 0.55;
+
+const sampleCurve = (T: number, z0 = zMin, z1 = zMax, n = 200) => {
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i <= n; i++) {
+    const z = z0 + ((z1 - z0) * i) / n;
+    pts.push([X(z), Y(sigmoid(z / T))]);
+  }
+  return pts;
+};
+
+const toPath = (pts: Array<[number, number]>) =>
+  pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
+
+const trueCurvePath = toPath(sampleCurve(T_TRUE));
+const coldCurvePath = toPath(sampleCurve(T_COLD));
+
+// Left leak region (z in [-6, 0])
+const leftCurvePts = sampleCurve(T_TRUE, zMin, 0, 100);
+const leftLeakPath = `${toPath(leftCurvePts)} L${X(0)} ${Y(0)} L${X(zMin)} ${Y(0)} Z`;
+
+// Right leak region (z in [0, 6])
+const rightCurvePts = sampleCurve(T_TRUE, 0, zMax, 100);
+const rightLeakPath = `M${X(0)} ${Y(1)} L${X(zMax)} ${Y(1)} ${rightCurvePts
+  .slice()
+  .reverse()
+  .map(([x, y]) => `L${x} ${y}`)
+  .join(' ')} Z`;
+
+// Step 2: real NOLA 311 p >= 0.90 cutoff & representative observed 0.78 gap
+const z90 = T_COLD * Math.log(0.9 / 0.1); // 1.2085
+const x90 = X(z90);
+const y90 = Y(0.9); // 94.4
+
+const realShare = 0.78;
+const y78 = Y(realShare); // 138.08
+const zRep = T_TRUE * Math.log(realShare / (1 - realShare)); // 2.240
+const xRep = X(zRep);
+const pRepCold = sigmoid(zRep / T_COLD); // 0.983
+const yRepTrue = y78;
+const yRepCold = Y(pRepCold);
+
+// ---- Panel (b): Audit of p >= 0.90 bucket (n = 4,689), exact same 0%..100% scale ----
+const bxL = 796;
+const bxR = 1076;
+const barX = 838;
+const barW = 100;
+const barMid = barX + barW / 2;
+
+const xTicks = [-6, -4, -2, 0, 2, 4, 6];
+const yTicksA = [0, 0.5, 1];
+const yTicksB = [0, 0.25, 0.5, 0.75, 1];
+
+const stepLabels = ['1. T = 0', '2. σ(z / T)', '3. p ≥ 0.90', '4. 78 / 22'];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="3"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Hard wall at T equals 0 versus leaky sigmoid wall sigma of z over T and cold overconfident curve crossing p equals 0.90, aligned with the New Orleans 311 Naive Bayes p at least 0.90 audit bar showing 78 percent real and 22 percent false across 4,689 tickets."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red-rev`}
+        viewBox="0 0 10 8"
+        refX="1.5"
+        refY="4"
+        markerWidth="7"
+        markerHeight="5.5"
+        orient="auto"
+      >
+        <path d="M 10 0.5 L 0.5 4 L 10 7.5 L 7.6 4 Z" fill="#b91c1c" />
+      </marker>
+
+      <pattern
+        id={`${idPrefix}-hatch-blue`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(-45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#1a3673" stroke-width="0.9" stroke-opacity="0.58" />
+      </pattern>
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#b91c1c" stroke-width="0.95" stroke-opacity="0.62" />
+      </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: Panel (a) axes + Hard Wall (T = 0)
+       ============================================================ */}
+    <g data-step="0">
+      <line x1={xL} y1={yTop} x2={xR} y2={yTop} class="guide" />
+
+      <line
+        x1={xL - 8}
+        y1={yBot}
+        x2={xR + 22}
+        y2={yBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={xL}
+        y1={yBot + 8}
+        x2={xL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {xTicks.map((z) => (
+        <g>
+          <line x1={X(z)} y1={yBot} x2={X(z)} y2={yBot + 5} class="tick" />
+          <text x={X(z)} y={yBot + 22} font-size="14.5" text-anchor="middle">
+            {z < 0 ? `−${Math.abs(z)}` : String(z)}
+          </text>
+        </g>
+      ))}
+
+      {yTicksA.map((p) => (
+        <g>
+          <line x1={xL - 5} y1={Y(p)} x2={xL} y2={Y(p)} class="tick" />
+          <text x={xL - 11} y={Y(p) + 5} font-size="14.5" text-anchor="end">
+            {p === 0.5 ? '0.5' : String(p)}
+          </text>
+        </g>
+      ))}
+
+      <text x={X(0)} y={yBot + 48} font-size="17" text-anchor="middle">
+        logit <tspan class="math">z</tspan>
+      </text>
+      <text
+        x="30"
+        y={(yTop + yBot) / 2}
+        font-size="17"
+        text-anchor="middle"
+        transform={`rotate(-90 30 ${(yTop + yBot) / 2})`}
+      >
+        <tspan class="math">P</tspan>(<tspan class="math">y</tspan> = 1 | <tspan class="math">z</tspan>)
+      </text>
+
+      {/* Hard Wall (T = 0) */}
+      <path
+        d={`M${xL} ${yBot} L${X(0)} ${yBot} L${X(0)} ${yTop} L${xR} ${yTop}`}
+        fill="none"
+        stroke="#000000"
+        stroke-width="2.2"
+        stroke-linejoin="miter"
+      />
+
+      <text x={X(0) - 34} y="130" font-size="17" font-weight="700" text-anchor="end">
+        <tspan class="math">T</tspan> = 0
+      </text>
+      <line
+        x1={X(0) - 28}
+        y1="125"
+        x2={X(0) - 5}
+        y2="125"
+        stroke="#000000"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* Minimal borderless legend */}
+      <g transform="translate(524, 342)">
+        <line x1="0" y1="0" x2="24" y2="0" stroke="#000000" stroke-width="2.2" />
+        <text x="32" y="5" font-size="15.5">
+          <tspan class="math">T</tspan> = 0
+        </text>
+      </g>
+    </g>
+
+    {/* ============================================================
+        STEP 1: Leaky Wall sigma(z/T) + diagonal-hatched leak tails
+       ============================================================ */}
+    <g data-step="1">
+      <path d={leftLeakPath} fill={`url(#${idPrefix}-hatch-blue)`} stroke="none" />
+      <path d={rightLeakPath} fill={`url(#${idPrefix}-hatch-red)`} stroke="none" />
+
+      <path
+        d={trueCurvePath}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="2.35"
+        stroke-linecap="round"
+      />
+
+      {/* Left leak tail */}
+      <text x={X(-2.85)} y="302" font-size="16.5" font-weight="700" class="annot-blue" text-anchor="middle">
+        <tspan class="math">e</tspan><tspan dy="-5" font-size="11.5">−|<tspan class="math">z</tspan>|/<tspan class="math">T</tspan></tspan>
+      </text>
+      <line
+        x1={X(-2.25)}
+        y1="310"
+        x2={X(-1.35)}
+        y2="362"
+        stroke="#1a3673"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+
+      {/* Right leak tail */}
+      <text x={X(2.9)} y="246" font-size="16.5" font-weight="700" class="annot-red" text-anchor="middle">
+        <tspan class="math">e</tspan><tspan dy="-5" font-size="11.5">−|<tspan class="math">z</tspan>|/<tspan class="math">T</tspan></tspan>
+      </text>
+      <line
+        x1={X(2.4)}
+        y1="230"
+        x2={X(1.65)}
+        y2="132"
+        stroke="#b91c1c"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+
+      <g transform="translate(524, 368)">
+        <line x1="0" y1="0" x2="24" y2="0" stroke="#1a3673" stroke-width="2.35" />
+        <text x="32" y="5" font-size="15.5" class="annot-blue">
+          <tspan class="math">σ</tspan>(<tspan class="math">z</tspan>/<tspan class="math">T</tspan>)
+        </text>
+      </g>
+    </g>
+
+    {/* ============================================================
+        STEP 2: Cold model (T_cold << T) + p >= 0.90 cutoff & 0.78 gap
+       ============================================================ */}
+    <g data-step="2">
+      {/* Horizontal p = 0.90 line */}
+      <line
+        x1={xL}
+        y1={y90}
+        x2={xR}
+        y2={y90}
+        stroke="#b91c1c"
+        stroke-width="1.1"
+        stroke-dasharray="4 3.5"
+      />
+      <line x1={xL - 5} y1={y90} x2={xL} y2={y90} stroke="#b91c1c" stroke-width="1.25" />
+      <text x={xL + 10} y={y90 - 6} font-size="15.5" font-weight="700" class="annot-red">
+        <tspan class="math">p</tspan> = 0.90
+      </text>
+
+      {/* Vertical cutoff where cold model crosses p = 0.90 */}
+      <line
+        x1={x90}
+        y1={yTop}
+        x2={x90}
+        y2={yBot}
+        stroke="#b91c1c"
+        stroke-width="1.05"
+        stroke-dasharray="2.5 3"
+      />
+
+      {/* Top bracket marking p >= 0.90 */}
+      <path
+        d={`M${x90} ${yTop - 6} L${x90} ${yTop - 13} L${xR} ${yTop - 13} L${xR} ${yTop - 6}`}
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="1.1"
+      />
+      <text x={(x90 + xR) / 2} y={yTop - 20} font-size="16" font-weight="700" class="annot-red" text-anchor="middle">
+        <tspan class="math">p</tspan> ≥ 0.90
+      </text>
+
+      {/* Cold overconfident sigmoid (dashed red) */}
+      <path
+        d={coldCurvePath}
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="2"
+        stroke-dasharray="6 3.5"
+      />
+
+      {/* Cold curve label */}
+      <text x={X(0) - 34} y="204" font-size="17" font-weight="700" class="annot-red" text-anchor="end">
+        <tspan class="math">T</tspan><tspan dy="3" font-size="11.5">cold</tspan><tspan dy="-3"> ≪ </tspan><tspan class="math">T</tspan>
+      </text>
+      <line
+        x1={X(0) - 28}
+        y1="199"
+        x2={X(0.58)}
+        y2={Y(sigmoid(0.58 / T_COLD))}
+        stroke="#b91c1c"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+
+      {/* Representative gap: cold claim vs 0.78 observed */}
+      <line
+        x1={xRep}
+        y1={yRepCold + 5}
+        x2={xRep}
+        y2={yRepTrue - 5}
+        stroke="#b91c1c"
+        stroke-width="1.35"
+        marker-start={`url(#${idPrefix}-stealth-red-rev)`}
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+      <circle cx={xRep} cy={yRepCold} r="3.8" fill="#b91c1c" stroke="#ffffff" stroke-width="1.2" />
+      <circle cx={xRep} cy={yRepTrue} r="4.0" fill="#1a3673" stroke="#ffffff" stroke-width="1.2" />
+
+      {/* Horizontal guide at observed 0.78 */}
+      <line
+        x1={xRep + 5}
+        y1={y78}
+        x2={xR}
+        y2={y78}
+        stroke="#1a3673"
+        stroke-width="1.1"
+        stroke-dasharray="3 3"
+      />
+      <text x={xR - 6} y={y78 + 20} font-size="16.5" font-weight="700" class="annot-blue" text-anchor="end">
+        0.78
+      </text>
+
+      <g transform="translate(524, 394)">
+        <line
+          x1="0"
+          y1="0"
+          x2="24"
+          y2="0"
+          stroke="#b91c1c"
+          stroke-width="2"
+          stroke-dasharray="5.5 3"
+        />
+        <text x="32" y="5" font-size="15.5" class="annot-red">
+          <tspan class="math">T</tspan><tspan dy="3" font-size="10.5">cold</tspan><tspan dy="-3"> ≪ </tspan><tspan class="math">T</tspan>
+        </text>
+      </g>
+    </g>
+
+    {/* ============================================================
+        STEP 3: Panel (b) — Real NOLA 311 p >= 0.90 bucket (78% / 22%)
+       ============================================================ */}
+    <g data-step="3">
+      {/* Cross-panel alignment guides at 90% and 78% */}
+      <line
+        x1={xR + 8}
+        y1={y90}
+        x2={bxL - 54}
+        y2={y90}
+        stroke="#b91c1c"
+        stroke-width="0.95"
+        stroke-dasharray="2 3"
+      />
+      <line
+        x1={xR + 8}
+        y1={y78}
+        x2={bxL - 54}
+        y2={y78}
+        stroke="#1a3673"
+        stroke-width="0.95"
+        stroke-dasharray="2 3"
+      />
+
+      <line x1={bxL} y1={yTop} x2={bxR} y2={yTop} class="guide" />
+
+      <line x1={bxL - 6} y1={yBot} x2={bxR} y2={yBot} class="axis" />
+      <line
+        x1={bxL}
+        y1={yBot + 8}
+        x2={bxL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {yTicksB.map((p) => (
+        <g>
+          <line x1={bxL - 5} y1={Y(p)} x2={bxL} y2={Y(p)} class="tick" />
+          <text x={bxL - 10} y={Y(p) + 5} font-size="14.5" text-anchor="end">
+            {`${Math.round(p * 100)}%`}
+          </text>
+        </g>
+      ))}
+
+      {/* Stacked bar: 78% real (blue) */}
+      <rect
+        x={barX}
+        y={y78}
+        width={barW}
+        height={yBot - y78}
+        fill="#1a3673"
+        fill-opacity="0.11"
+        stroke="#1a3673"
+        stroke-width="1.6"
+      />
+      <text x={barMid} y={(y78 + yBot) / 2 + 8} font-size="24" font-weight="700" class="annot-blue" text-anchor="middle">
+        78%
+      </text>
+
+      {/* Stacked bar: 22% false (diagonal red hatch) */}
+      <rect
+        x={barX}
+        y={yTop}
+        width={barW}
+        height={y78 - yTop}
+        fill={`url(#${idPrefix}-hatch-red)`}
+        stroke="#b91c1c"
+        stroke-width="1.6"
+      />
+
+      {/* Dashed 90% promised line across bar (drawn cleanly above 22% mask) */}
+      <line
+        x1={bxL}
+        y1={y90}
+        x2={barX + barW + 18}
+        y2={y90}
+        stroke="#b91c1c"
+        stroke-width="1.2"
+        stroke-dasharray="4 3.5"
+      />
+
+      {/* Crisp white mask & 22% numeral tucked cleanly between y90 (94.4) and y78 (138.1) */}
+      <rect x={barMid - 27} y="103" width="54" height="25" fill="#ffffff" />
+      <text x={barMid} y="123" font-size="22" font-weight="700" class="annot-red" text-anchor="middle">
+        22%
+      </text>
+
+      {/* Right-hand ultra-crisp labels */}
+      <text x={barX + barW + 24} y={y90 + 5} font-size="15" font-weight="700" class="annot-red">
+        promised ≥ 90%
+      </text>
+      <text x={barX + barW + 24} y="125" font-size="17" font-weight="700" class="annot-red">
+        false
+      </text>
+      <text x={barX + barW + 24} y={(y78 + yBot) / 2 + 6} font-size="17" font-weight="700" class="annot-blue">
+        real
+      </text>
+
+      {/* Bar x-axis labels */}
+      <text x={barMid} y={yBot + 24} font-size="16.5" font-weight="700" text-anchor="middle">
+        <tspan class="math">p</tspan> ≥ 0.90
+      </text>
+      <text x={barMid} y={yBot + 47} font-size="14.5" class="annot-sub" text-anchor="middle">
+        <tspan class="math">n</tspan> = 4,689
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  // Self-contained click-by-click controller for any [data-stepped] figure.
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

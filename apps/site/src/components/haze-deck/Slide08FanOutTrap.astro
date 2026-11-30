@@ -1,0 +1,623 @@
+---
+/**
+ * Slide 8: Fan-out trap — real live jev-1.14.0 5-judgment fan-out (n = 150, base rate 0.44).
+ *
+ * Bare LaTeX pgfplots / TikZ aesthetic — minimal text, visual-first for live narration:
+ * - Pure white ground, Computer Modern / Latin Modern typography
+ * - Thin black strokes with stealth arrowheads, zero gradients/chrome
+ * - #b91c1c (red) + diagonal hatch for naive product (mean = 0.24, ECE 0.204)
+ * - #1a3673 (blue) for logistic combiner (mean = 0.44, ECE 0.060, AUC 0.832)
+ *
+ * Click-by-click layers:
+ *   step 0: 1 ticket -> 5 micro-judgments (literal, now, hazard, report, severe)
+ *   step 1: Red x naive product (mean = 0.24, ECE 0.204)
+ *   step 2: Bare reliability diagram + red naive product curve (ECE 0.204)
+ *   step 3: Blue logistic combiner (mean = 0.44, ECE 0.060, AUC 0.832) + honest blue curve
+ */
+import './pgfplots.css';
+
+interface Props {
+  /** Initial revealed step (0..3). Pass 3 for static/complete rendering. */
+  initialStep?: number;
+  /** Unique SVG defs prefix when rendering multiple figures per page. */
+  idPrefix?: string;
+  /** Show subtle typographic step selector below the SVG. */
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's8', showSteps = true } = Astro.props;
+
+// ---- Real empirical jev-1.14.0 5-judgment fan-out results (n = 150, truth = 0.44) ----
+const nEval = 150;
+const truthRate = 0.44;
+const naiveMean = 0.24; // 0.2381
+const naiveEce = 0.204; // 0.2040
+const combMean = 0.44;  // 0.4413
+const combEce = 0.060;  // 0.0601
+const combAuc = 0.832;  // 0.8321
+
+// ---- Left diagram: Fan-out DAG coordinates ----
+const ticketX = 24;
+const ticketY = 150;
+const ticketW = 152;
+const ticketH = 84;
+const ticketRight = ticketX + ticketW; // 176
+
+const qBoxX = 224;
+const qBoxW = 166;
+const qBoxH = 44;
+const qBoxRight = qBoxX + qBoxW; // 390
+const qTopStart = 58;
+const qStepY = 56;
+
+interface MicroQuestion {
+  idx: number;
+  sub: string;
+  label: string;
+  mean: number;
+  boxY: number;
+  midY: number;
+  srcY: number;
+}
+
+const rawQuestions = [
+  { sub: '1', label: 'literal', mean: 0.55 },
+  { sub: '2', label: 'now', mean: 0.79 },
+  { sub: '3', label: 'hazard', mean: 0.57 },
+  { sub: '4', label: 'report', mean: 0.45 },
+  { sub: '5', label: 'severe', mean: 0.46 },
+];
+
+const questions: MicroQuestion[] = rawQuestions.map((q, i) => {
+  const boxY = qTopStart + i * qStepY;
+  return {
+    idx: i,
+    sub: q.sub,
+    label: q.label,
+    mean: q.mean,
+    boxY,
+    midY: boxY + qBoxH / 2,
+    srcY: ticketY + 18 + i * 12, // 168..216 centered at 192
+  };
+});
+
+// Red product operator circle (Step 1)
+const prodCx = 448;
+const prodCy = 192;
+const prodR = 18;
+
+const prodArrows = questions.map((q) => {
+  const dx = prodCx - qBoxRight;
+  const dy = prodCy - q.midY;
+  const dist = Math.hypot(dx, dy);
+  const stop = prodR + 2.5;
+  return {
+    x1: qBoxRight,
+    y1: q.midY,
+    x2: +(prodCx - (dx / dist) * stop).toFixed(2),
+    y2: +(prodCy - (dy / dist) * stop).toFixed(2),
+  };
+});
+
+// Naive product output box (Step 1)
+const naiveOutX = 496;
+const naiveOutY = 136;
+const naiveOutW = 152;
+const naiveOutH = 112;
+const naiveOutMidX = naiveOutX + naiveOutW / 2;
+
+// ---- Right panel: Square pgfplots reliability diagram (0..1) ----
+const bxL = 740;
+const bxR = 1076;
+const byTop = 58;
+const byBot = 394;
+const plotS = bxR - bxL; // 336 x 336 exact 1:1 square
+
+const BX = (p: number) => +(bxL + p * plotS).toFixed(2);
+const BY = (p: number) => +(byBot - p * plotS).toFixed(2);
+
+const toPath = (pts: Array<[number, number]>) =>
+  pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
+
+// Naive product curve: x = u^k passes cleanly through empirical mean (0.24, 0.44)
+const gamma = Math.log(naiveMean) / Math.log(truthRate); // ~1.738
+const naivePts: Array<[number, number]> = [];
+const nSamples = 140;
+for (let i = 0; i <= nSamples; i++) {
+  const u = i / nSamples;
+  const xVal = Math.pow(u, gamma);
+  naivePts.push([BX(xVal), BY(u)]);
+}
+const naiveCurvePath = toPath(naivePts);
+const gapHatchPath = `${naiveCurvePath} L${BX(1)} ${BY(1)} L${BX(0)} ${BY(0)} Z`;
+
+// Logistic combiner curve: tracks y = x closely (ECE 0.060)
+const combPts: Array<[number, number]> = [];
+for (let i = 0; i <= 100; i++) {
+  const xVal = i / 100;
+  const yVal = Math.max(0, Math.min(1, xVal + 0.016 * Math.sin(2 * Math.PI * xVal)));
+  combPts.push([BX(xVal), BY(yVal)]);
+}
+const combCurvePath = toPath(combPts);
+
+const combBins = [0.10, 0.25, 0.44, 0.62, 0.78, 0.92].map((xVal) => {
+  const yVal = Math.max(0, Math.min(1, xVal + 0.016 * Math.sin(2 * Math.PI * xVal)));
+  return { cx: BX(xVal), cy: BY(yVal) };
+});
+
+// Mean empirical shift points: naive (0.24, 0.44) -> combiner (0.44, 0.44)
+const meanNaiveX = BX(naiveMean);
+const meanTruthY = BY(truthRate);
+const meanCombX = BX(combMean);
+
+const ticksB = [0, 0.2, 0.4, 0.6, 0.8, 1];
+
+const stepLabels = [
+  '1. 5× fan-out',
+  '2. ∏ pᵢ (0.24)',
+  '3. ECE 0.204',
+  '4. Combiner (0.44)',
+];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="3"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Live jev-1.14.0 five-judgment fan-out on n equals 150 items with base rate 0.44: five micro-judgments (literal, now, hazard, report, severe) collapse under naive product to mean 0.24 and ECE 0.204 off the reliability diagonal, while a logistic combiner recovers mean 0.44, ECE 0.060, and AUC 0.832 along y equals x."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+
+      <pattern
+        id={`${idPrefix}-hatch-red`}
+        width="7"
+        height="7"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <line x1="0" y1="0" x2="0" y2="7" stroke="#b91c1c" stroke-width="0.95" stroke-opacity="0.54" />
+      </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: 1 ticket -> 5 micro-judgments
+       ============================================================ */}
+    <g data-step="0">
+      <text x="24" y="28" class="domain-label">
+        <tspan class="code">jev-1.14.0</tspan> · <tspan class="math">n</tspan> = {nEval} · base rate {truthRate.toFixed(2)}
+      </text>
+
+      {/* Incoming 311 ticket box */}
+      <rect
+        x={ticketX}
+        y={ticketY}
+        width={ticketW}
+        height={ticketH}
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.35"
+      />
+      <text x={ticketX + ticketW / 2} y={ticketY + 34} font-size="18" font-weight="700" text-anchor="middle">
+        311 ticket
+      </text>
+      <line
+        x1={ticketX + 14}
+        y1={ticketY + 46}
+        x2={ticketRight - 14}
+        y2={ticketY + 46}
+        stroke="#d4d4d4"
+        stroke-width="0.9"
+      />
+      <text x={ticketX + ticketW / 2} y={ticketY + 67} class="annot-sub" style="font-size: 13.5px" text-anchor="middle">
+        Broad St · Flooding
+      </text>
+
+      {/* 5 fan-out stealth arrows & micro-judgment boxes */}
+      {questions.map((q) => (
+        <g>
+          <line
+            x1={ticketRight}
+            y1={q.srcY}
+            x2={qBoxX - 2}
+            y2={q.midY}
+            stroke="#000000"
+            stroke-width="1.15"
+            marker-end={`url(#${idPrefix}-stealth)`}
+          />
+          <rect
+            x={qBoxX}
+            y={q.boxY}
+            width={qBoxW}
+            height={qBoxH}
+            fill="#ffffff"
+            stroke="#000000"
+            stroke-width="1.25"
+          />
+          <text x={qBoxX + 12} y={q.midY + 5.5} font-size="16">
+            <tspan class="math">p</tspan><tspan dy="3" font-size="10.5">{q.sub}</tspan><tspan dy="-3">  {q.label}</tspan>
+          </text>
+          <text
+            x={qBoxRight - 12}
+            y={q.midY + 5.5}
+            font-size="16"
+            class="annot-blue"
+            font-weight="700"
+            text-anchor="end"
+          >
+            {q.mean.toFixed(2)}
+          </text>
+        </g>
+      ))}
+    </g>
+
+    {/* ============================================================
+        STEP 1: Naive product (mean = 0.24, ECE 0.204)
+       ============================================================ */}
+    <g data-step="1">
+      {prodArrows.map((a) => (
+        <line
+          x1={a.x1}
+          y1={a.y1}
+          x2={a.x2}
+          y2={a.y2}
+          stroke="#b91c1c"
+          stroke-width="1.15"
+          marker-end={`url(#${idPrefix}-stealth-red)`}
+        />
+      ))}
+
+      <circle
+        cx={prodCx}
+        cy={prodCy}
+        r={prodR}
+        fill="#ffffff"
+        stroke="#b91c1c"
+        stroke-width="1.6"
+      />
+      <text
+        x={prodCx}
+        y={prodCy + 7.5}
+        font-size="22"
+        class="annot-red"
+        font-weight="700"
+        text-anchor="middle"
+      >
+        ×
+      </text>
+
+      <line
+        x1={prodCx + prodR}
+        y1={prodCy}
+        x2={naiveOutX - 2}
+        y2={prodCy}
+        stroke="#b91c1c"
+        stroke-width="1.35"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+
+      <rect
+        x={naiveOutX}
+        y={naiveOutY}
+        width={naiveOutW}
+        height={naiveOutH}
+        fill="#ffffff"
+        stroke="#b91c1c"
+        stroke-width="1.5"
+      />
+      <text x={naiveOutMidX} y={naiveOutY + 30} font-size="19" class="annot-red" font-weight="700" text-anchor="middle">
+        ∏ <tspan class="math">p</tspan><tspan dy="3" font-size="12">i</tspan>
+      </text>
+      <line
+        x1={naiveOutX + 14}
+        y1={naiveOutY + 42}
+        x2={naiveOutX + naiveOutW - 14}
+        y2={naiveOutY + 42}
+        stroke="#d4d4d4"
+        stroke-width="0.9"
+      />
+      <text x={naiveOutMidX} y={naiveOutY + 70} font-size="17" class="annot-red" font-weight="700" text-anchor="middle">
+        mean = {naiveMean.toFixed(2)}
+      </text>
+      <text x={naiveOutMidX} y={naiveOutY + 96} font-size="16" class="annot-red" font-weight="700" text-anchor="middle">
+        ECE {naiveEce.toFixed(3)}
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 2: Bare reliability diagram + naive product curve
+       ============================================================ */}
+    <g data-step="2">
+      <line x1={bxL} y1={byTop} x2={bxR} y2={byTop} class="guide" />
+      <line x1={bxR} y1={byTop} x2={bxR} y2={byBot} class="guide" />
+
+      {/* Red hatched calibration gap */}
+      <path d={gapHatchPath} fill={`url(#${idPrefix}-hatch-red)`} stroke="none" />
+
+      {/* Perfect calibration diagonal y = x */}
+      <line
+        x1={BX(0)}
+        y1={BY(0)}
+        x2={BX(1)}
+        y2={BY(1)}
+        stroke="#000000"
+        stroke-width="1.2"
+        stroke-dasharray="5 4"
+      />
+
+      {/* Axes with stealth arrowheads */}
+      <line
+        x1={bxL - 6}
+        y1={byBot}
+        x2={bxR + 18}
+        y2={byBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={bxL}
+        y1={byBot + 6}
+        x2={bxL}
+        y2={byTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {/* X & Y ticks */}
+      {ticksB.map((v) => (
+        <g>
+          <line x1={BX(v)} y1={byBot} x2={BX(v)} y2={byBot + 5} class="tick" />
+          <text x={BX(v)} y={byBot + 22} class="tick-label" text-anchor="middle">
+            {v === 0 || v === 1 ? String(v) : v.toFixed(1)}
+          </text>
+          <line x1={bxL - 5} y1={BY(v)} x2={bxL} y2={BY(v)} class="tick" />
+          <text x={bxL - 10} y={BY(v) + 4.5} class="tick-label" text-anchor="end">
+            {v === 0 || v === 1 ? String(v) : v.toFixed(1)}
+          </text>
+        </g>
+      ))}
+
+      {/* Crisp axis labels */}
+      <text x={(bxL + bxR) / 2} y={byBot + 48} class="axis-label" font-size="16" text-anchor="middle">
+        claimed <tspan class="math">p</tspan>
+      </text>
+      <text
+        x="690"
+        y={(byTop + byBot) / 2}
+        class="axis-label"
+        font-size="16"
+        text-anchor="middle"
+        transform={`rotate(-90 690 ${(byTop + byBot) / 2})`}
+      >
+        actual rate
+      </text>
+
+      {/* Solid red naive product curve */}
+      <path
+        d={naiveCurvePath}
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="2.4"
+        stroke-linecap="round"
+      />
+
+      {/* Mean naive point (0.24, 0.44) */}
+      <circle
+        cx={meanNaiveX}
+        cy={meanTruthY}
+        r="4.5"
+        fill="#b91c1c"
+        stroke="#ffffff"
+        stroke-width="1.3"
+      />
+
+      {/* Upper-left ECE callout */}
+      <text x={bxL + 16} y={byTop + 28} font-size="16" class="annot-red" font-weight="700">
+        ECE {naiveEce.toFixed(3)}
+      </text>
+      <line
+        x1={bxL + 72}
+        y1={byTop + 36}
+        x2={BX(0.41)}
+        y2={BY(0.62)}
+        stroke="#b91c1c"
+        class="leader"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+
+      {/* Minimal borderless legend */}
+      <g transform="translate(906, 316)">
+        <line x1="0" y1="0" x2="22" y2="0" stroke="#000000" stroke-width="1.2" stroke-dasharray="4.5 3.5" />
+        <text x="29" y="4.5" class="legend-text" font-size="14">
+          <tspan class="math">y</tspan> = <tspan class="math">x</tspan>
+        </text>
+      </g>
+      <g transform="translate(906, 342)">
+        <line x1="0" y1="0" x2="22" y2="0" stroke="#b91c1c" stroke-width="2.3" />
+        <text x="29" y="4.5" class="legend-text annot-red" font-size="14" font-weight="700">
+          ∏ <tspan class="math">p</tspan><tspan dy="2.5" font-size="10">i</tspan><tspan dy="-2.5"> ({naiveEce.toFixed(3)})</tspan>
+        </text>
+      </g>
+    </g>
+
+    {/* ============================================================
+        STEP 3: Logistic combiner + honest blue curve
+       ============================================================ */}
+    <g data-step="3">
+      {/* Downward blue arrow from 5 micro-judgments into logistic combiner */}
+      <line
+        x1={qBoxX + qBoxW / 2}
+        y1={qTopStart + 4 * qStepY + qBoxH}
+        x2={qBoxX + qBoxW / 2}
+        y2="372"
+        stroke="#1a3673"
+        stroke-width="1.45"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+
+      {/* Blue Logistic Combiner box */}
+      <rect
+        x="24"
+        y="376"
+        width="624"
+        height="78"
+        fill="#1a3673"
+        fill-opacity="0.06"
+        stroke="#1a3673"
+        stroke-width="1.55"
+      />
+      <text x="336" y="407" font-size="19" font-weight="700" text-anchor="middle">
+        <tspan class="math">p̂</tspan> = <tspan class="math annot-blue">σ</tspan>(<tspan class="math">w</tspan> · logit <tspan class="math">p</tspan> + <tspan class="math">b</tspan>)
+      </text>
+      <text x="336" y="438" font-size="17" class="annot-blue" font-weight="700" text-anchor="middle">
+        mean = {combMean.toFixed(2)}   ·   ECE {combEce.toFixed(3)}   ·   AUC {combAuc.toFixed(3)}
+      </text>
+
+      {/* Blue logistic combiner curve along y = x */}
+      <path
+        d={combCurvePath}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="2.4"
+        stroke-linecap="round"
+      />
+      {combBins.map((pt) => (
+        <circle
+          cx={pt.cx}
+          cy={pt.cy}
+          r="3.4"
+          fill="#1a3673"
+          stroke="#ffffff"
+          stroke-width="1.1"
+        />
+      ))}
+
+      {/* Horizontal shift arrow from naive mean (0.24, 0.44) to combiner (0.44, 0.44) */}
+      <line
+        x1={meanNaiveX + 6}
+        y1={meanTruthY}
+        x2={meanCombX - 7}
+        y2={meanTruthY}
+        stroke="#1a3673"
+        stroke-width="1.4"
+        stroke-dasharray="3.5 3"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+      <circle
+        cx={meanCombX}
+        cy={meanTruthY}
+        r="4.5"
+        fill="#1a3673"
+        stroke="#ffffff"
+        stroke-width="1.3"
+      />
+
+      {/* Legend row 3 */}
+      <g transform="translate(906, 368)">
+        <line x1="0" y1="0" x2="22" y2="0" stroke="#1a3673" stroke-width="2.3" />
+        <circle cx="11" cy="0" r="3" fill="#1a3673" />
+        <text x="29" y="4.5" class="legend-text annot-blue" font-size="14" font-weight="700">
+          Combiner ({combEce.toFixed(3)})
+        </text>
+      </g>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

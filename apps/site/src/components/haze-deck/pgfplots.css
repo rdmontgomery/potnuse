@@ -1,0 +1,198 @@
+/* Shared bare LaTeX pgfplots / TikZ aesthetic for the Haze talk:
+   "enjoy your logits! cronopios, famas, and the rules engine."
+
+   Rules:
+   - Pure white canvas (#ffffff), black ink (#000000), zero gradients, zero chrome.
+   - Computer Modern / Latin Modern typography (via bundled KaTeX_Main / KaTeX_Math
+     with native Latin Modern / CMU Serif ahead of them).
+   - Fixed two-accent scientific palette: #1a3673 (blue) and #b91c1c (red).
+   - Click-by-click layered SVG reveals via [data-step] attributes. */
+
+:root {
+  --pgf-bg: #ffffff;
+  --pgf-ink: #000000;
+  --pgf-muted: #525252;
+  --pgf-rule: #d4d4d4;
+  --pgf-blue: #1a3673;
+  --pgf-red: #b91c1c;
+
+  --font-cm-roman: 'Latin Modern Roman', 'CMU Serif', 'KaTeX_Main', 'STIX Two Text', Georgia, serif;
+  --font-cm-math: 'Latin Modern Math', 'KaTeX_Math', 'Latin Modern Roman', 'CMU Serif', 'STIX Two Text', serif;
+  --font-cm-mono: 'Latin Modern Mono', 'CMU Typewriter Text', 'KaTeX_Typewriter', var(--font-jetbrains), ui-monospace, monospace;
+}
+
+/* ----------------------------------------------------------- SVG typography */
+
+.pgf-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--pgf-bg);
+  font-family: var(--font-cm-roman);
+  color: var(--pgf-ink);
+  user-select: none;
+}
+
+.pgf-svg text {
+  font-family: var(--font-cm-roman);
+  fill: var(--pgf-ink);
+}
+
+.pgf-svg .math {
+  font-family: var(--font-cm-math);
+  font-style: italic;
+}
+
+.pgf-svg .math-rm {
+  font-family: var(--font-cm-roman);
+  font-style: normal;
+}
+
+.pgf-svg .code {
+  font-family: var(--font-cm-mono);
+  font-size: 13px;
+}
+
+.pgf-svg .panel-title {
+  font-size: 16px;
+  font-weight: 700;
+  fill: var(--pgf-ink);
+}
+
+.pgf-svg .tick-label {
+  font-size: 13.5px;
+  fill: var(--pgf-ink);
+}
+
+.pgf-svg .axis-label {
+  font-size: 15px;
+  fill: var(--pgf-ink);
+}
+
+.pgf-svg .domain-label {
+  font-size: 13.5px;
+  fill: var(--pgf-muted);
+}
+
+.pgf-svg .annot {
+  font-size: 14px;
+  fill: var(--pgf-ink);
+}
+
+.pgf-svg .annot-sub {
+  font-size: 12.5px;
+  fill: var(--pgf-muted);
+}
+
+.pgf-svg .annot-blue {
+  fill: var(--pgf-blue);
+}
+
+.pgf-svg .annot-red {
+  fill: var(--pgf-red);
+}
+
+.pgf-svg .legend-text {
+  font-size: 13px;
+  fill: var(--pgf-ink);
+}
+
+.pgf-svg .bar-pct {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* ----------------------------------------------------------- SVG strokes */
+
+.pgf-svg .axis {
+  stroke: var(--pgf-ink);
+  stroke-width: 1.15;
+  fill: none;
+}
+
+.pgf-svg .tick {
+  stroke: var(--pgf-ink);
+  stroke-width: 1;
+  fill: none;
+}
+
+.pgf-svg .guide {
+  stroke: var(--pgf-rule);
+  stroke-width: 0.9;
+  stroke-dasharray: 2.5 3.5;
+  fill: none;
+}
+
+.pgf-svg .leader {
+  stroke-width: 0.95;
+  fill: none;
+}
+
+/* ----------------------------------------------------------- step layers */
+
+[data-stepped] [data-step] {
+  transition: opacity 180ms ease;
+}
+
+[data-stepped][data-current-step='0'] [data-step='1'],
+[data-stepped][data-current-step='0'] [data-step='2'],
+[data-stepped][data-current-step='0'] [data-step='3'],
+[data-stepped][data-current-step='0'] [data-step='4'],
+[data-stepped][data-current-step='0'] [data-step='5'],
+[data-stepped][data-current-step='1'] [data-step='2'],
+[data-stepped][data-current-step='1'] [data-step='3'],
+[data-stepped][data-current-step='1'] [data-step='4'],
+[data-stepped][data-current-step='1'] [data-step='5'],
+[data-stepped][data-current-step='2'] [data-step='3'],
+[data-stepped][data-current-step='2'] [data-step='4'],
+[data-stepped][data-current-step='2'] [data-step='5'],
+[data-stepped][data-current-step='3'] [data-step='4'],
+[data-stepped][data-current-step='3'] [data-step='5'],
+[data-stepped][data-current-step='4'] [data-step='5'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pgf-step-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  margin-top: 8px;
+  font-family: var(--font-cm-roman);
+  font-size: 13px;
+  color: var(--pgf-muted);
+}
+
+.pgf-step-btn {
+  appearance: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  padding: 2px 1px;
+  font: inherit;
+  color: var(--pgf-muted);
+  cursor: pointer;
+}
+
+.pgf-step-btn:hover {
+  color: var(--pgf-ink);
+}
+
+.pgf-step-btn[aria-current='step'] {
+  color: var(--pgf-ink);
+  border-bottom-color: var(--pgf-ink);
+}
+
+.pgf-step-btn[data-passed='true'] {
+  color: var(--pgf-ink);
+}
+
+@media print {
+  [data-stepped] [data-step] {
+    opacity: 1 !important;
+  }
+  .pgf-step-bar {
+    display: none;
+  }
+}

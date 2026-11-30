@@ -1,0 +1,678 @@
+---
+// Tight 8-slide bare-pgfplots talk for the Haze (New Orleans):
+// "enjoy your logits!" — The Threshold Cut (10 minutes).
+//
+// Narrative order: spend the first half on the history of thresholds and how
+// the world pushes back on definitions outside code, before substituting
+// model.predict() into rand()'s if-statement on Slide 5:
+//   1. Before model.predict(): if rand() < 0.1: & 1940s radar (ROC)
+//   2. Act I   — The Diagonal: Spotify (2014–2025)
+//   3. Act II  — The Corner:   Excel (MARCH1 -> MARCHF1)
+//   4. Act III — The Split:    Pentium FDIV (Intel vs IBM)
+//   5. The Substitution:       rand() -> model.predict()
+//   6. The Price:              t = C_FP / (C_FP + C_FN)
+//   7. Mispricing C_FP:        Lumière -> Clippy
+//   8. Chained Thresholds:     Agents & division of labor
+//
+// Controls:
+//   ArrowRight / Space / Enter / click : next step or slide
+//   ArrowLeft / Backspace              : previous step or slide
+//   n                                  : toggle step-synced speaker notes drawer
+//   p                                  : open synchronized Presenter Notes popup window
+//   f                                  : toggle fullscreen
+import Base from '@/layouts/Base.astro';
+import 'katex/dist/katex.min.css';
+import '@/components/haze-deck/pgfplots.css';
+
+import Slide01ThresholdHistory from '@/components/threshold-deck/Slide01ThresholdHistory.astro';
+import Slide02SpotifyDiagonal from '@/components/threshold-deck/Slide02SpotifyDiagonal.astro';
+import Slide03ExcelCorner from '@/components/threshold-deck/Slide03ExcelCorner.astro';
+import Slide04PentiumSplit from '@/components/threshold-deck/Slide04PentiumSplit.astro';
+import Slide05ModelSwap from '@/components/threshold-deck/Slide05ModelSwap.astro';
+import Slide06ThePrice from '@/components/threshold-deck/Slide06ThePrice.astro';
+import Slide07Clippy from '@/components/threshold-deck/Slide07Clippy.astro';
+import Slide08AgentChain from '@/components/threshold-deck/Slide08AgentChain.astro';
+import Slide09AppendixCosts from '@/components/threshold-deck/Slide09AppendixCosts.astro';
+---
+
+<Base
+  title="enjoy your logits! — thresholds"
+  description="A 10-minute, 8-slide talk on thresholds and calibrated probability: WWII radar, Spotify, Excel's MARCH1, Pentium FDIV, substituting model.predict() for rand(), Lumière to Clippy, and chained agent gates."
+  theme="rubric"
+>
+  <div class="deck" data-deck>
+    <!-- Slide 1: Before model.predict() (0:00–1:15) -->
+    <section class="slide on" data-title="0:00–1:15 · Where thresholds start" data-slide-num="1">
+      <header class="slide-head">
+        <h1>enjoy your logits!</h1>
+      </header>
+      <div class="stage-fig">
+        <Slide01ThresholdHistory initialStep={0} />
+      </div>
+      <aside class="notes">
+        <ul>
+          <li data-note-step="0">
+            <b>0:00–0:40 · Start with rand(), not ML:</b> Everybody here has written <code>if rand() &lt; 0.1:</code> — a canary rollout, a feature flag, retry jitter, a ten-percent sample. It feels like the cleanest probability in the codebase because you wrote the generator. Wait on mentioning <code>model.predict()</code>; first look at what happens to thresholds even before machine learning enters the room.
+          </li>
+          <li data-note-step="1">
+            <b>0:40–1:15 · 1940s radar (where ROC curves come from):</b> Setting a cutoff between two kinds of mistake is older than software. ROC literally stands for Receiver Operating Characteristic — WWII radar operators turning a physical gain knob to decide whether a blip was a flock of birds or an incoming bomber. Even with a clean number in your head or your code, the world outside doesn’t leave your definitions alone. Three quick stories before we touch ML.
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- Slide 2: Act I — Spotify (1:15–2:25) -->
+    <section class="slide" data-title="1:15–2:25 · Act I: Spotify" data-slide-num="2">
+      <header class="slide-head">
+        <h2>Act I: Spotify</h2>
+      </header>
+      <div class="stage-fig">
+        <Slide02SpotifyDiagonal initialStep={0} />
+      </div>
+      <aside class="notes">
+        <ul>
+          <li data-note-step="0">
+            <b>1:15–1:45 · One chart for the rest of the talk:</b> Stated <i>p</i> on the x-axis, observed frequency on the y-axis. Calibration is an empirical relationship between numbers and outcomes: among everything you assign probability <i>p</i>, a fraction <i>p</i> happens. That puts you on the 45° diagonal.
+          </li>
+          <li data-note-step="1">
+            <b>1:35–1:50 · Pre-2014 (Fisher–Yates):</b> Spotify started dead on the diagonal — uniform shuffle. If an artist is half your playlist, the probability of hearing them next really is 50%.
+          </li>
+          <li data-note-step="2">
+            <b>1:50–2:02 · 2014 (spread artists apart):</b> Listeners heard the same artist twice in a row and called it broken, so Spotify spread same-artist tracks out — dropping the repeat rate straight off the diagonal.
+          </li>
+          <li data-note-step="3">
+            <b>2:02–2:14 · 2020 (back to uniform):</b> Users with large libraries complained the modified shuffle hid half their songs, so Spotify switched back to strict mathematical randomness (Mersenne Twister) for five years.
+          </li>
+          <li data-note-step="4">
+            <b>2:14–2:25 · Nov 2025 (“Fewer Repeats”):</b> Listeners complained about clumps again — so Spotify dropped back off the diagonal by default (scoring hundreds of random shuffles against recent history), while adding a toggle for uniform shuffle.
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- Slide 3: Act II — Excel / MARCH1 (2:25–3:35) -->
+    <section class="slide" data-title="2:25–3:35 · Act II: Excel" data-slide-num="3">
+      <header class="slide-head">
+        <h2>Act II: Excel</h2>
+      </header>
+      <div class="stage-fig">
+        <Slide03ExcelCorner initialStep={0} />
+      </div>
+      <aside class="notes">
+        <ul>
+          <li data-note-step="0">
+            <b>2:25–2:55 · Expose the hidden score:</b> Famous software bugs are deterministic — you can reproduce them and screenshot them. That doesn’t put them off this chart; it pins them to the left and right walls. Every <code>if</code>-statement is a classifier that only ever outputs 0 or 1. A Scunthorpe profanity filter is stating <i>P(obscene) = 1.0</i>.
+          </li>
+          <li data-note-step="1">
+            <b>2:55–3:35 · Excel and the 27 renamed genes:</b> Biologists weren’t naming genes after months — they were acronyms: <code>MARCH1</code>–<code>11</code> (Membrane-Associated Ring-CH-Type Finger), <code>SEPT1</code>–<code>14</code> (Septins), <code>MARC1</code>/<code>2</code> (Mitochondrial Amidoxime Reducing Component), and <code>DEC1</code> (Deleted in Esophageal Cancer 1). Excel’s autoformat states <i>P(date | "MARCH1") = 1.0</i> — pinned to <code>(1.0, ~0)</code>. In August 2020 the HGNC gave up waiting for Microsoft and renamed 27 human genes (<code>MARCHF1</code>, <code>SEPTIN1</code>, <code>MTARC1</code>, <code>DELEC1</code>). When a threshold won’t move, the world gets renamed to fit it. The rules engine is the most overconfident model in your stack.
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- Slide 4: Act III — Pentium FDIV (3:35–4:50) -->
+    <section class="slide" data-title="3:35–4:50 · Act III: Pentium FDIV" data-slide-num="4">
+      <header class="slide-head">
+        <h2>Act III: Pentium FDIV</h2>
+      </header>
+      <div class="stage-fig">
+        <Slide04PentiumSplit initialStep={0} />
+      </div>
+      <aside class="notes">
+        <ul>
+          <li data-note-step="0">
+            <b>3:35–4:00 · Intel starts on the diagonal:</b> 1994, Pentium FDIV floating-point division bug. Assuming uniformly random inputs — basically feeding the chip <code>rand()</code> — Intel got one error every <b>27,000 years</b> (~100% chance of a bug-free month, right on the diagonal).
+          </li>
+          <li data-note-step="1">
+            <b>4:00–4:25 · IBM drops it straight down:</b> IBM halted shipments in December 1994 after testing real financial spreadsheets: heavy users could hit the bug once every <b>24 days</b> — dropping the chance of a bug-free 30-day month straight down to <b>29%</b> (<code>e^(−30/24)</code>). Same silicon, same claim, completely different observed frequency.
+          </li>
+          <li data-note-step="2">
+            <b>4:25–4:50 · Calibration belongs to (system, data):</b> Calibration is never a property of the chip or the model on its own; it belongs to the pair <code>(system, input distribution)</code>. Intel’s first replacement policy was to swap chips only for customers who could prove they needed the extra accuracy — pushing the threshold onto the customer — before taking a $475 million charge.
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- Slide 5: The Substitution (4:50–6:00) -->
+    <section class="slide" data-title="4:50–6:00 · The swap" data-slide-num="5">
+      <header class="slide-head">
+        <h2>The swap</h2>
+      </header>
+      <div class="stage-fig">
+        <Slide05ModelSwap initialStep={0} />
+      </div>
+      <aside class="notes">
+        <ul>
+          <li data-note-step="0">
+            <b>4:50–5:20 · Now bring in ML:</b> So thresholds were already fragile with Fisher–Yates, deterministic rules, and Intel silicon. Now look at what engineers are doing right now: taking <code>if rand() &lt; 0.1:</code> and dropping <code>model.predict()</code> into the exact same slot. Both return a <code>float</code> between 0 and 1, so nothing complains.
+          </li>
+          <li data-note-step="1">
+            <b>5:20–6:00 · Same type, different kind of number:</b> Both return a float in <code>[0, 1]</code>, so nothing warns you. Most model outputs are ranking scores, not frequencies: a model can sort every item in the exact right order while its 0.8 happens 60% of the time. AUC and accuracy at 0.5 don’t notice. Retrain for higher AUC, leave <code>if score &gt; 0.75:</code> in place, and your operating point quietly shifts.
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- Slide 6: The Price (6:00–7:20) -->
+    <section class="slide" data-title="6:00–7:20 · The threshold" data-slide-num="6">
+      <header class="slide-head">
+        <h2>The threshold</h2>
+      </header>
+      <div class="stage-fig">
+        <Slide06ThePrice initialStep={0} />
+      </div>
+      <aside class="notes">
+        <ul>
+          <li data-note-step="0">
+            <b>6:00–6:25 · Don’t derive it, just state it:</b> Here is why honesty matters. Once a model sits on the diagonal, the threshold stops being a guessed constant and becomes a price: <code>t = C_FP / (C_FP + C_FN)</code> — the cost of a false positive over the cost of both mistakes. (Refund example if helpful: $5 bad refund, $20 lost customer → <code>5 / 25 = 0.20</code>, without looking at a single label.)
+          </li>
+          <li data-note-step="1">
+            <b>6:25–6:50 · Horizontal is Product:</b> Move <i>t</i> left or right when mistake costs or review capacity change. You don’t need dollars — <i>t</i> only depends on the ratio <i>r = C_FP / C_FN</i>, and fixed review capacity implies a shadow price <i>r = t / (1 − t)</i>. (Jump to Appendix Slide 9 in Q&amp;A for worked examples.)
+          </li>
+          <li data-note-step="2">
+            <b>6:50–7:20 · Vertical is ML:</b> Calibrate when the curve drifts off the diagonal — especially if downstream code does expected-value math or humans read the number. Retrain or improve the model itself only when the classes overlap so badly that no vertical cut gives an acceptable trade-off.
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- Slide 7: Mispricing C_FP — Lumière to Clippy (7:20–8:35) -->
+    <section class="slide" data-title="7:20–8:35 · Lumière → Clippy" data-slide-num="7">
+      <header class="slide-head">
+        <h2>Lumière → Clippy</h2>
+      </header>
+      <div class="stage-fig">
+        <Slide07Clippy initialStep={0} />
+      </div>
+      <aside class="notes">
+        <ul>
+          <li data-note-step="0">
+            <b>7:20–7:45 · Lumière came before Clippy:</b> Eric Horvitz’s Lumière project at Microsoft Research used Bayesian user modeling and expected utility to decide when to interrupt someone. Because interrupting a working user has a real cost (high <i>C_FP</i>), the cutoff sat far to the right.
+          </li>
+          <li data-note-step="1">
+            <b>7:45–8:10 · Office ’97 shipped the stripped-down version:</b> Full real-time Bayesian inference was too heavy for 1997 PCs, so the Office Assistant shipped without most of it. Underprice the cost of interruption and the vertical line moves way left: “It looks like you’re writing a letter.”
+          </li>
+          <li data-note-step="2">
+            <b>8:10–8:35 · Static prior:</b> Worse, clicking “Leave me alone” didn’t update the posterior. Even when you have a reasonable predictor, mispricing <i>C_FP</i> and refusing to update leaves the threshold stuck on the wrong side of the chart.
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- Slide 8: Chained Thresholds in Agents (8:35–10:00) -->
+    <section class="slide" data-title="8:35–10:00 · Chained thresholds" data-slide-num="8">
+      <header class="slide-head">
+        <h2>Chained thresholds</h2>
+      </header>
+      <div class="stage-fig">
+        <Slide08AgentChain initialStep={0} />
+      </div>
+      <aside class="notes">
+        <ul>
+          <li data-note-step="0">
+            <b>8:35–9:00 · Chained gates:</b> In older software you usually had one threshold. In an agent workflow you chain them: a router at 0.70, a tool retry at 0.80, an LLM judge at 0.85. Every one of them assumes the float coming in means what it did the week somebody picked the cutoff.
+          </li>
+          <li data-note-step="1">
+            <b>9:00–9:30 · Silent shift:</b> Edit one line in a system prompt or swap a model version. Nothing throws an exception, every test checking ranking still passes, and all three curves quietly move off their diagonals. Every hardcoded threshold is now sitting at a different operating point.
+          </li>
+          <li data-note-step="2">
+            <b>9:30–10:00 · Close on the contract:</b> If the probabilities aren’t calibrated, Product can’t set a price from mistake costs, and ML spends its time guessing new constants after every retrain. Keep the two jobs separate: <b>ML owns the diagonal. Product owns the price.</b>
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- Slide 9 (Appendix / Q&A): Measuring Costs -->
+    <section class="slide" data-title="Appendix · Measuring C_FP and C_FN" data-slide-num="9">
+      <header class="slide-head">
+        <h2>Appendix: Where do costs come from?</h2>
+      </header>
+      <div class="stage-fig">
+        <Slide09AppendixCosts initialStep={0} />
+      </div>
+      <aside class="notes">
+        <ul>
+          <li data-note-step="0">
+            <b>1. Direct accounting (dollars):</b> Fraud, refunds, underwriting. Finance knows the direct loss of a miss; analytics may help estimate churn × LTV for a false decline, and Finance/Risk signs off. Example: $5 bad refund vs. $20 lost customer → <code>r = 1:4</code> → <code>t = 0.20</code>.
+          </li>
+          <li data-note-step="1">
+            <b>2. Relative ratio (no dollars):</b> Since <code>t = r / (r + 1)</code> depends only on the ratio <code>r = C_FP / C_FN</code>, Product never needs to price annoyance or spam in dollars — only how many false alarms equal one miss (4:1 → <code>t = 0.80</code>).
+          </li>
+          <li data-note-step="2">
+            <b>3. Capacity (implied shadow price):</b> When Ops can only review 50 tickets/day, the 50th item’s score sets <code>t</code> and reveals the implied ratio <code>r = t / (1 − t)</code> (at <code>t = 0.90</code>, the org is implicitly treating a false positive as 9× worse than a miss). And any default <code>if p &gt; 0.5:</code> silently votes <code>C_FP = C_FN</code>.
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <nav class="hud" aria-label="slide controls">
+      <button type="button" data-prev aria-label="previous step or slide">←</button>
+      <span data-count>1 / 9 · step 1 / 2</span>
+      <button type="button" data-next aria-label="next step or slide">→</button>
+      <button type="button" data-notes aria-pressed="false" title="toggle speaker notes (n)">notes</button>
+      <button type="button" data-presenter title="open synced presenter notes window (p)">presenter</button>
+    </nav>
+    <div class="progress" aria-hidden="true"><span data-bar></span></div>
+    <div class="notes-panel" data-notes-panel hidden></div>
+  </div>
+
+  <script>
+    type SteppedEl = HTMLElement & { setStep?: (n: number) => void };
+
+    const deck = document.querySelector<HTMLElement>('[data-deck]')!;
+    const slides = Array.from(deck.querySelectorAll<HTMLElement>('.slide'));
+    const count = deck.querySelector<HTMLElement>('[data-count]')!;
+    const bar = deck.querySelector<HTMLElement>('[data-bar]')!;
+    const panel = deck.querySelector<HTMLElement>('[data-notes-panel]')!;
+    const notesBtn = deck.querySelector<HTMLButtonElement>('[data-notes]')!;
+    const presenterBtn = deck.querySelector<HTMLButtonElement>('[data-presenter]')!;
+
+    let slideIdx = 0;
+    let presenterWin: Window | null = null;
+
+    const getStepped = (slide: HTMLElement) => slide.querySelector<SteppedEl>('[data-stepped]');
+
+    const fromHash = () => {
+      const n = parseInt(location.hash.slice(1), 10);
+      return Number.isFinite(n) ? Math.min(Math.max(n - 1, 0), slides.length - 1) : 0;
+    };
+
+    const renderNotesHtml = (slide: HTMLElement, curStep: number) => {
+      const note = slide.querySelector('.notes');
+      if (!note) return '';
+      const clone = note.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll<HTMLElement>('[data-note-step]').forEach((el) => {
+        const s = Number(el.dataset.noteStep);
+        if (s === curStep) el.classList.add('active-step');
+        else if (s < curStep) el.classList.add('past-step');
+      });
+      return clone.innerHTML;
+    };
+
+    const syncPresenter = (title: string, label: string, html: string) => {
+      if (!presenterWin || presenterWin.closed) return;
+      const body = presenterWin.document.getElementById('p-body');
+      const head = presenterWin.document.getElementById('p-head-title');
+      if (head) head.textContent = `${label} — ${title}`;
+      if (body) body.innerHTML = html;
+    };
+
+    const updateHud = () => {
+      const slide = slides[slideIdx];
+      const stepped = getStepped(slide);
+      const cur = stepped ? Number(stepped.dataset.currentStep ?? '0') : 0;
+      const max = stepped ? Number(stepped.dataset.maxStep ?? '0') : 0;
+      const label = stepped
+        ? `${slideIdx + 1} / ${slides.length} · step ${cur + 1} / ${max + 1}`
+        : `${slideIdx + 1} / ${slides.length}`;
+      count.textContent = label;
+      const frac = stepped ? (slideIdx + (cur + 1) / (max + 1)) / slides.length : (slideIdx + 1) / slides.length;
+      bar.style.width = `${frac * 100}%`;
+
+      const html = renderNotesHtml(slide, cur);
+      panel.innerHTML = html;
+      syncPresenter(slide.dataset.title ?? '', label, html);
+    };
+
+    const showSlide = (n: number, stepPos: 'start' | 'end' = 'start', push = true) => {
+      slideIdx = Math.min(Math.max(n, 0), slides.length - 1);
+      slides.forEach((s, k) => s.classList.toggle('on', k === slideIdx));
+      const stepped = getStepped(slides[slideIdx]);
+      if (stepped?.setStep) {
+        const max = Number(stepped.dataset.maxStep ?? '0');
+        stepped.setStep(stepPos === 'end' ? max : 0);
+      }
+      if (push) history.replaceState(null, '', `#${slideIdx + 1}`);
+      updateHud();
+    };
+
+    const advance = () => {
+      const stepped = getStepped(slides[slideIdx]);
+      if (stepped?.setStep) {
+        const cur = Number(stepped.dataset.currentStep ?? '0');
+        const max = Number(stepped.dataset.maxStep ?? '0');
+        if (cur < max) {
+          stepped.setStep(cur + 1);
+          updateHud();
+          return;
+        }
+      }
+      if (slideIdx < slides.length - 1) showSlide(slideIdx + 1, 'start');
+    };
+
+    const retreat = () => {
+      const stepped = getStepped(slides[slideIdx]);
+      if (stepped?.setStep) {
+        const cur = Number(stepped.dataset.currentStep ?? '0');
+        if (cur > 0) {
+          stepped.setStep(cur - 1);
+          updateHud();
+          return;
+        }
+      }
+      if (slideIdx > 0) showSlide(slideIdx - 1, 'end');
+    };
+
+    const fit = () => {
+      const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+      deck.style.setProperty('--scale', String(s));
+    };
+
+    const toggleNotes = () => {
+      panel.hidden = !panel.hidden;
+      notesBtn.setAttribute('aria-pressed', String(!panel.hidden));
+    };
+
+    const openPresenter = () => {
+      presenterWin = window.open('', 'haze-thresholds-notes', 'width=760,height=540');
+      if (!presenterWin) return;
+      presenterWin.document.open();
+      presenterWin.document.write(`<!doctype html><html><head><title>Presenter Notes — Thresholds</title>
+        <style>
+          body{margin:24px 28px;font-family:Georgia,serif;background:#fff;color:#111;line-height:1.5;font-size:18px;}
+          #p-head{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;color:#525252;border-bottom:1px solid #d4d4d4;padding-bottom:8px;margin-bottom:16px;}
+          #p-timer-wrap{display:flex;align-items:center;gap:8px;font-family:ui-monospace,monospace;}
+          #p-timer{font-size:16px;font-weight:700;color:#1a3673;}
+          #p-timer.warn{color:#b91c1c;}
+          #p-timer-btn{border:1px solid #d4d4d4;background:#fff;color:#525252;padding:2px 8px;cursor:pointer;font-size:12px;}
+          ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:12px;}
+          li{padding:8px 12px;border-left:3px solid #e5e5e5;color:#737373;}
+          li.active-step{border-left-color:#1a3673;color:#000;background:#f8fafc;}
+          li.past-step{color:#525252;}
+          code{font-family:ui-monospace,monospace;font-size:0.9em;background:#f3f4f6;padding:1px 4px;}
+        </style></head><body>
+          <div id="p-head">
+            <span id="p-head-title"></span>
+            <span id="p-timer-wrap">
+              <span id="p-timer">00:00</span>
+              <button type="button" id="p-timer-btn">reset</button>
+            </span>
+          </div>
+          <div id="p-body"></div>
+        </body></html>`);
+      presenterWin.document.close();
+
+      let startMs = Date.now();
+      const timerEl = presenterWin.document.getElementById('p-timer');
+      const resetBtn = presenterWin.document.getElementById('p-timer-btn');
+      const tick = () => {
+        if (!presenterWin || presenterWin.closed || !timerEl) return;
+        const sec = Math.floor((Date.now() - startMs) / 1000);
+        const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+        const ss = String(sec % 60).padStart(2, '0');
+        timerEl.textContent = `${mm}:${ss}`;
+        timerEl.classList.toggle('warn', sec >= 540);
+      };
+      const interval = presenterWin.setInterval(tick, 500);
+      resetBtn?.addEventListener('click', () => {
+        startMs = Date.now();
+        tick();
+      });
+      presenterWin.addEventListener('beforeunload', () => clearInterval(interval));
+      presenterWin.addEventListener('keydown', (e) => {
+        if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); advance(); }
+        else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); retreat(); }
+      });
+      updateHud();
+    };
+
+    document.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey) return;
+      if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) {
+        e.preventDefault();
+        advance();
+      } else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) {
+        e.preventDefault();
+        retreat();
+      } else if (e.key === 'Home') {
+        showSlide(0, 'start');
+      } else if (e.key === 'End') {
+        showSlide(slides.length - 1, 'end');
+      } else if (e.key === 'n') {
+        toggleNotes();
+      } else if (e.key === 'p') {
+        openPresenter();
+      } else if (e.key === 'f') {
+        document.fullscreenElement
+          ? document.exitFullscreen()
+          : document.documentElement.requestFullscreen();
+      }
+    });
+
+    deck.addEventListener('stepchange', updateHud);
+    notesBtn.addEventListener('click', toggleNotes);
+    presenterBtn.addEventListener('click', openPresenter);
+    deck.querySelector('[data-prev]')!.addEventListener('click', retreat);
+    deck.querySelector('[data-next]')!.addEventListener('click', advance);
+    window.addEventListener('hashchange', () => showSlide(fromHash(), 'start', false));
+    window.addEventListener('resize', fit);
+    fit();
+    showSlide(fromHash(), 'start', false);
+  </script>
+</Base>
+
+<style is:global>
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+</style>
+
+<style>
+  .deck {
+    --scale: 1;
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: #ffffff;
+    color: #000000;
+    font-family: var(--font-cm-roman);
+  }
+
+  .slide {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1280px;
+    height: 720px;
+    padding: 40px 72px 46px;
+    transform: translate(-50%, -50%) scale(var(--scale));
+    transform-origin: center;
+    display: none;
+    flex-direction: column;
+    justify-content: space-between;
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .slide.on {
+    display: flex;
+  }
+
+  .slide-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  h1 {
+    margin: 0;
+    font-family: var(--font-cm-roman);
+    font-size: 46px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #000000;
+  }
+
+  h2 {
+    margin: 0;
+    font-family: var(--font-cm-roman);
+    font-size: 38px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #000000;
+  }
+
+  .stage-fig {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+  }
+
+  .notes {
+    display: none;
+  }
+
+  .hud {
+    position: fixed;
+    left: 16px;
+    bottom: 10px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-family: var(--font-cm-roman);
+    font-size: 13px;
+    color: #525252;
+    opacity: 0.45;
+    z-index: 20;
+    transition: opacity 150ms ease;
+  }
+
+  .hud:hover {
+    opacity: 1;
+  }
+
+  .hud button {
+    border: 1px solid #d4d4d4;
+    background: #ffffff;
+    color: #525252;
+    font: inherit;
+    padding: 2px 8px;
+    cursor: pointer;
+  }
+
+  .hud button[aria-pressed='true'] {
+    color: #000000;
+    border-color: #000000;
+  }
+
+  .progress {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: #eeeeee;
+  }
+
+  .progress span {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: #000000;
+    transition: width 0.18s ease;
+  }
+
+  .notes-panel {
+    position: fixed;
+    left: 50%;
+    bottom: 42px;
+    transform: translateX(-50%);
+    width: min(920px, calc(100vw - 32px));
+    max-height: 36vh;
+    overflow: auto;
+    padding: 14px 18px;
+    border: 1px solid #000000;
+    background: #ffffff;
+    color: #111111;
+    font-family: var(--font-cm-roman);
+    font-size: 16px;
+    line-height: 1.45;
+    z-index: 30;
+  }
+
+  .notes-panel :global(ul) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .notes-panel :global(li) {
+    padding: 5px 10px;
+    border-left: 3px solid #e5e5e5;
+    color: #737373;
+  }
+
+  .notes-panel :global(li.active-step) {
+    border-left-color: #1a3673;
+    color: #000000;
+    background: #f8fafc;
+  }
+
+  .notes-panel :global(li.past-step) {
+    color: #525252;
+  }
+
+  .notes-panel :global(code) {
+    font-family: var(--font-cm-mono);
+    font-size: 0.9em;
+    background: #f3f4f6;
+    padding: 1px 4px;
+  }
+
+  @media (max-width: 760px), print {
+    .deck {
+      position: static;
+      overflow: visible;
+    }
+    .slide {
+      position: static;
+      display: flex;
+      width: auto;
+      height: auto;
+      transform: none;
+      padding: 32px 16px;
+      border-bottom: 1px solid #d4d4d4;
+    }
+    h1 {
+      font-size: 32px;
+    }
+    h2 {
+      font-size: 26px;
+    }
+    .notes {
+      display: block;
+      margin-top: 14px;
+      padding-left: 12px;
+      border-left: 1.5px solid #000000;
+      font-size: 15px;
+      color: #525252;
+    }
+    .notes :global(ul) {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .hud,
+    .progress,
+    .notes-panel {
+      display: none;
+    }
+  }
+
+  @media print {
+    .slide {
+      break-after: page;
+      border: 0;
+    }
+  }
+</style>

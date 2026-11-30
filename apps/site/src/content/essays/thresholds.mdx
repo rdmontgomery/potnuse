@@ -1,0 +1,169 @@
+---
+title: thresholds
+date: 2026-11-25
+state: seedling
+toc: true
+tldr: "Thresholds break even before machine learning enters the room: listeners reject uniform shuffle, biologists rename 27 human genes to get around Excel, and Intel and IBM get two different error rates from the same chip. Swapping model.predict() into rand()'s if-statement puts an uncalibrated ranking score behind the same float. Once probabilities sit on the diagonal, the threshold stops being a guessed constant and becomes a ratio of mistake costs."
+connects: [enjoy-your-logits, what-jev-is-selling, confidence-has-a-temperature, probability-you-can-count-on]
+tags: [calibration, thresholds, probability, rules-engines, agents, talks]
+description: From 1940s radar, Spotify, Excel, and the Pentium FDIV bug to substituting model.predict() for rand() — why calibrated probabilities turn thresholds into prices.
+---
+
+import 'katex/dist/katex.min.css';
+import Gloss from '@/components/Gloss.astro';
+import Marginal from '@/components/Marginal.astro';
+import Pull from '@/components/Pull.astro';
+
+import Slide01ThresholdHistory from '@/components/threshold-deck/Slide01ThresholdHistory.astro';
+import Slide02SpotifyDiagonal from '@/components/threshold-deck/Slide02SpotifyDiagonal.astro';
+import Slide03ExcelCorner from '@/components/threshold-deck/Slide03ExcelCorner.astro';
+import Slide04PentiumSplit from '@/components/threshold-deck/Slide04PentiumSplit.astro';
+import Slide05ModelSwap from '@/components/threshold-deck/Slide05ModelSwap.astro';
+import Slide06ThePrice from '@/components/threshold-deck/Slide06ThePrice.astro';
+import Slide07Clippy from '@/components/threshold-deck/Slide07Clippy.astro';
+import Slide08AgentChain from '@/components/threshold-deck/Slide08AgentChain.astro';
+import Slide09AppendixCosts from '@/components/threshold-deck/Slide09AppendixCosts.astro';
+
+Written up from a ten-minute talk at the Haze in New Orleans. The projector slides — bare figures with step-synced presenter notes — live at [/talks/thresholds](/talks/thresholds). Every figure below is interactive: click a diagram or its step buttons to walk through how it builds.
+
+---
+
+### where thresholds start
+
+<Slide01ThresholdHistory initialStep={1} idPrefix="ess-t1" />
+
+Most engineers have written `if rand() < 0.1:` without thinking twice — for a canary rollout, a feature flag, retry jitter, or a ten-percent audit sample. Inside code, `0.1` looks unambiguous because you wrote the generator.
+
+Setting a cutoff between two kinds of mistake is older than software. <Gloss def="Receiver Operating Characteristic — originally a plot of true-positive detection rate against false-alarm rate across different receiver gain settings on WWII radar.">ROC</Gloss> curves take their name from WWII radar operators adjusting a physical gain dial to separate flocks of birds from incoming bombers. Move the threshold right and you chase fewer birds at the cost of missing bombers; move it left (like `4.6` above, left of the intersection) and you accept more false alarms because missing a bomber costs far more than scrambling fighters for birds.
+
+Even before machine learning shows up, thresholds already run into trouble — because the world outside your code does not always leave your definitions alone. Three cases map the main failure modes onto one chart.
+
+---
+
+### act i: spotify and the diagonal
+
+<Slide02SpotifyDiagonal initialStep={4} idPrefix="ess-t2" />
+
+One diagram carries the rest of the argument: stated probability $$p$$ on the horizontal axis, observed frequency on the vertical axis. A system is <Gloss def="A population property of forecasts: among all items assigned probability p, the event occurs a fraction p of the time. A single 0.8 that turns out false is not a calibration failure; a thousand 0.8s of which six hundred happen is.">calibrated</Gloss> when it sits on the 45-degree diagonal:
+
+$$P(Y = 1 \mid \text{score} = p) = p$$
+
+Read aloud: the probability that $$Y = 1$$, given a score of $$p$$, is $$p$$. Out of everything scored `0.8`, eighty percent actually happen.
+
+Before 2014, Spotify shuffled playlists with <Gloss def="The standard unbiased shuffling algorithm: walk through an array and swap each element with a uniformly chosen remaining element, giving every permutation equal probability.">Fisher–Yates</Gloss> — uniform randomness, dead on the diagonal. If one artist made up half your playlist, the probability of hearing that artist next really was fifty percent.
+
+Listeners heard the same artist twice in a row and reported Shuffle as broken. In 2014, Spotify published a post explaining how they modified the algorithm to push tracks by the same artist apart, dropping the repeat rate straight off the diagonal. Then users with large libraries complained that the modified shuffle was hiding half their music and replaying the same subset. Around 2020, Spotify switched back to strict mathematical randomness (<Gloss def="A widely used pseudorandom number generator with a very long period, standard in Python and many C++ libraries.">Mersenne Twister</Gloss>) and kept it there for five years.
+
+<Marginal>Spotify documented the return to modified shuffle in November 2025 under *Shuffle: Making Random Feel More Human*. "Fewer Repeats" generates hundreds of uniform shuffles behind the scenes and scores them against recent listening history, while keeping pure Standard Shuffle as a settings toggle.</Marginal>
+
+Listeners complained about clusters again. In November 2025, Spotify moved back off the diagonal with "Fewer Repeats" as the default and added a settings toggle for pure uniform shuffle. The math in code was exact the entire time; product still spent a decade bouncing across the diagonal because listeners rejected what uniform random actually feels like.
+
+---
+
+### act ii: excel and the rules engine
+
+<Slide03ExcelCorner initialStep={1} idPrefix="ess-t3" />
+
+Famous software bugs are deterministic — you can reproduce them and take a screenshot. That does not put them outside the reliability diagram; it pins them to the left and right walls. Every `if`-statement is a classifier restricted to $$p \in \{0, 1\}$$. A naive profanity filter blocking "Scunthorpe" is claiming $$P(\text{obscene}) = 1.0$$.
+
+Excel's autoformat is a classifier claiming $$P(\text{date} \mid \text{"MARCH1"}) = 1.0$$. In genomics spreadsheets, that claim sits pinned at `(1.0, ~0)` — the bottom-right corner of the diagram.
+
+Biologists had not named genes after calendar months. The names were biochemical acronyms that happened to collide with Excel's date parser:
+
+- `MARCH1`–`MARCH11` (11 genes) — **M**embrane-**A**ssociated **R**ing-**CH**-Type Finger, turned into `1-Mar` through `11-Mar`
+- `SEPT1`–`SEPT12`, `SEPT14` (13 genes) — **Sept**in cytoskeletal proteins, turned into `1-Sep` through `14-Sep`
+- `MARC1`, `MARC2` (2 genes) — **M**itochondrial **A**midoxime **R**educing **C**omponent, turned into `1-Mar` and `2-Mar`
+- `DEC1` (1 gene) — **D**eleted in **E**sophageal **C**ancer 1, turned into `1-Dec`
+
+<Marginal>Ziemann et al. (*Genome Biology*, 2016) scanned supplementary Excel files from published genomics papers and found roughly one in five contained gene-name-to-date conversion errors. Microsoft did not add a setting to disable automatic date conversion until late 2023.</Marginal>
+
+In August 2020, rather than keep waiting on Microsoft, the HUGO Gene Nomenclature Committee formally renamed 27 human genes: `MARCH1` became `MARCHF1`, `SEPT1` became `SEPTIN1`, `MARC1` became `MTARC1`, and `DEC1` became `DELEC1`. When a hardcoded threshold will not move, the world gets renamed to fit it.
+
+<Pull>The rules engine is the most overconfident model in your stack.</Pull>
+
+---
+
+### act iii: pentium fdiv and the split
+
+<Slide04PentiumSplit initialStep={2} idPrefix="ess-t4" />
+
+In 1994, a missing lookup-table entry in the Intel Pentium's floating-point division unit (FDIV) produced wrong answers on a narrow subset of divisors. Intel modeled the exposure assuming uniformly random dividends and divisors — effectively assuming users were feeding `rand()` into the chip — and estimated an average spreadsheet user would hit the bug once every **27,000 years**. On uniform random inputs, that estimate sat on the diagonal: virtually 100% odds of a bug-free month.
+
+IBM ran real financial spreadsheets and halted shipments in December 1994. Heavy spreadsheet users could hit the bug once every **24 days** — dropping the probability of a bug-free 30-day month straight down to $$e^{-30/24} \approx 29\%$$. Real spreadsheets do not divide random numbers; they cluster around common decimals and fractions.
+
+Same silicon, same stated risk, two wildly different observed frequencies at the exact same $$x$$. Calibration is never a property of the model or chip by itself — it is a property of the pair $$(\text{system}, \text{input distribution})$$. Intel's first replacement policy was to swap chips only for buyers who could prove they needed the extra accuracy, pushing the threshold onto the customer, before taking a $475 million charge to replace them on request.
+
+---
+
+### the swap
+
+<Slide05ModelSwap initialStep={1} idPrefix="ess-t5" />
+
+Thresholds were already fragile with Fisher–Yates, deterministic date rules, and Intel silicon. Now take `if rand() < 0.1:` and replace `rand()` with `model.predict()`.
+
+Both functions return a `float` in `[0.0, 1.0]`. Nothing in the type system complains. Yet `rand()` is a known generator whose frequency you wrote yourself, whereas a modern neural network or LLM typically outputs an uncalibrated ranking score.
+
+A classifier can sort every item in the exact right order while its `0.8` happens sixty percent of the time. Any monotone distortion of the scores leaves every ranking unchanged, so <Gloss def="Area Under the ROC Curve — the probability that a randomly chosen positive item receives a higher score than a randomly chosen negative item. Invariant under any strictly increasing transformation of the scores.">AUC</Gloss> and accuracy at `0.5` cannot see it. Retrain a model for higher AUC, leave `if score > 0.75:` untouched in production, and your operating point quietly moves without throwing an error.
+
+---
+
+### the threshold as a price
+
+<Slide06ThePrice initialStep={2} idPrefix="ess-t6" />
+
+When a model sits on the diagonal, the threshold stops being a guessed constant and becomes arithmetic:
+
+$$t = \frac{C_{FP}}{C_{FP} + C_{FN}}$$
+
+Here $$C_{FP}$$ is the cost of a false positive (acting when you should have skipped) and $$C_{FN}$$ is the cost of a false negative (skipping when you should have acted). At $$p = t$$, the expected cost of acting, $$(1 - p) C_{FP}$$, equals the expected cost of skipping, $$p C_{FN}$$.
+
+On the reliability diagram, this cleanly separates two different jobs:
+
+- **Horizontal motion (move $$t$$):** Product owns this. Slide the vertical cutoff left or right when mistake costs or review capacity change. Moving $$t$$ does not make the model smarter; it chooses a different trade-off on the same curve.
+- **Vertical motion (fix the curve):** ML owns this. Calibrate when observed frequencies drift off the diagonal — especially if downstream code computes expected values or humans read the score. Retrain or improve the model itself only when the positive and negative classes overlap so badly that no vertical cut yields an acceptable trade-off.
+
+---
+
+### where do costs come from?
+
+<Slide09AppendixCosts initialStep={2} idPrefix="ess-t9" />
+
+A reasonable objection: how do you actually measure $$C_{FP}$$ and $$C_{FN}$$? Usually it is a business or product call, not something a model can infer. And notice the formula only depends on the **ratio** $$r = C_{FP} / C_{FN}$$:
+
+$$t = \frac{r}{r + 1} \qquad \Longleftrightarrow \qquad r = \frac{C_{FP}}{C_{FN}} = \frac{t}{1 - t}$$
+
+In practice, teams get $$t$$ in three ways:
+
+1. **Direct accounting.** Fraud, refunds, chargebacks, underwriting. Finance knows the direct loss of a bad refund (say $5); analytics helps estimate churn times LTV for wrongly denying a good customer (say $20). That gives $$r = 1{:}4$$ and $$t = 5 / 25 = 0.20$$.
+2. **Relative ratio (no dollars).** For spam filters or UI interruptions, Product does not need a dollar value for annoyance — only a judgment on how many false alarms equal one miss. Treating a false positive as four times worse than a miss gives $$r = 4{:}1$$ and $$t = 0.80$$.
+3. **Capacity as a shadow price.** Moderation and triage teams often cannot price mistakes at all, but they know they can review 50 tickets a day. Taking the top 50 scores fixes $$t$$ at the 50th item — and reveals the implied cost ratio $$r = t / (1 - t)$$. If staffing forces $$t = 0.90$$, the organization is implicitly treating a false positive as nine times worse than a miss.
+
+Every threshold already implies a cost ratio whether anyone wrote it down or not. Leaving `if p > 0.5:` in code on a calibrated model is a silent vote that $$C_{FP} = C_{FN}$$. Calibration does not require exact dollar figures; it ensures the trade-off Product thinks it chose is the trade-off the system actually runs.
+
+---
+
+### lumière to clippy
+
+<Slide07Clippy initialStep={2} idPrefix="ess-t7" />
+
+Even with decent predictions, you can still misprice $$C_{FP}$$.
+
+Before Clippy, Eric Horvitz's **Lumière** project at Microsoft Research used Bayesian user modeling and expected-utility math to decide when to offer help. Interrupting someone who is focused has a high false-positive cost, so Lumière's threshold sat far to the right — only speak up when the probability that the user wants help is genuinely high.
+
+<Marginal>Horvitz, Breese, Heckerman, Hovel, and Rommelse, *The Lumière Project: Bayesian User Modeling for Inferring the Goals and Needs of Software Users* (UAI 1998).</Marginal>
+
+Full real-time Bayesian inference was too heavy for 1997 desktop PCs. Office '97 shipped a stripped-down derivative as the Office Assistant. Underprice $$C_{FP}$$ and the vertical line slides far left into constant false positives (*"It looks like you're writing a letter."*). Worse, clicking "Leave me alone" did not update the posterior — leaving the threshold stuck on the wrong side of the chart.
+
+---
+
+### chained thresholds
+
+<Slide08AgentChain initialStep={2} idPrefix="ess-t8" />
+
+In older software, a threshold was usually a single `if`-statement. Modern agent workflows chain them together: a router at `p > 0.70`, a tool-call or retry gate at `p > 0.80`, an LLM judge at `p > 0.85`.
+
+Change one line in a system prompt or swap an underlying model version. Nothing throws an exception, every ranking benchmark can stay green, and all three reliability curves bend off their diagonals at once. Errors in a chain do not merely add; they compound, and every hardcoded threshold silently moves to a different operating point.
+
+If your probabilities are not honest, Product cannot set a price from mistake costs, and ML is stuck guessing new threshold constants after every change. Keep the division of labor clean:
+
+**ML owns the diagonal. Product owns the price.**

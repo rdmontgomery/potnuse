@@ -25,3 +25,6 @@ pnpm-debug.log*
 
 # local git worktrees
 .worktrees/
+
+# large local datasets (not committed)
+311_OPCD_Calls_*.csv

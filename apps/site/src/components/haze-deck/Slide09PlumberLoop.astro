@@ -1,0 +1,483 @@
+---
+/**
+ * Slide 9: Plumber's 5-step calibration loop around any frozen box.
+ *
+ * Bare LaTeX TikZ closed-loop diagram — minimal text, large back-row type:
+ *   1. Serve & Log (z, ver)
+ *   2. Two-Way Label (flagged + 3%)
+ *   3. Fit Map (Platt · window)
+ *   4. Gate (held-out Brier? -> Yes / No)
+ *   5. Gauge (PSI + audit)
+ * around central hub sigma(a*z + b).
+ *
+ * Click-by-click layers:
+ *   step 0: Step 1 (Serve & Log) + Central hub sigma(a*z + b)
+ *   step 1: Step 2 (Two-Way Label)
+ *   step 2: Step 3 (Fit Map)
+ *   step 3: Step 4 (Gate)
+ *   step 4: Step 5 (Gauge) closing the loop
+ */
+import './pgfplots.css';
+
+interface Props {
+  /** Initial revealed step (0..4). Pass 4 for static/complete rendering. */
+  initialStep?: number;
+  /** Unique SVG defs prefix when rendering multiple figures per page. */
+  idPrefix?: string;
+  /** Show subtle typographic step selector below the SVG. */
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 's9', showSteps = true } = Astro.props;
+
+// ---- Top row boxes (y = 36..142, h = 106, midY = 89, botY = 142) ----
+const topY = 36;
+const topH = 106;
+const topMidY = topY + topH / 2; // 89
+const topBotY = topY + topH; // 142
+
+const b1 = { x: 152, y: topY, w: 244, h: topH }; // 152..396 (cx = 274)
+const b2 = { x: 448, y: topY, w: 264, h: topH }; // 448..712 (cx = 580)
+const b3 = { x: 768, y: topY, w: 244, h: topH }; // 768..1012 (cx = 890)
+
+// ---- Central Hub: sigma(a*z + b) (y = 198..274, h = 76, midY = 236) ----
+const hub = { x: 448, y: 198, w: 264, h: 76 };
+
+// ---- Bottom row (midY = 384) ----
+const botMidY = 384;
+
+// Step 4: Decision diamond centered at (890, 384)
+const gateCx = 890;
+const gateCy = botMidY;
+const gateRx = 132; // x: 758..1022
+const gateRy = 74;  // y: 310..458
+const gatePoints = `${gateCx},${gateCy - gateRy} ${gateCx + gateRx},${gateCy} ${gateCx},${gateCy + gateRy} ${gateCx - gateRx},${gateCy}`;
+
+// Step 5: Gauge box (x = 152..396, y = 331..437, h = 106, midY = 384)
+const b5 = { x: 152, y: botMidY - topH / 2, w: 244, h: topH };
+
+// Routing channels (verified zero crossing)
+const gaugeLoopX = 232; // Step 5 top -> up into Step 1 bottom
+const serveHubX = 316;  // Hub left -> up into Step 1 bottom
+const promoteX = 620;   // Gate left -> up into Hub bottom (and left to Step 5)
+
+const stepLabels = [
+  '1. Serve & Log',
+  '2. Label',
+  '3. Refit',
+  '4. Gate',
+  '5. Watch',
+];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="4"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Five-step clockwise calibration loop around central sigma of a z plus b hub: 1. Serve and Log, 2. Two-Way Label, 3. Fit Map, 4. Gate on held-out Brier with Yes and No branches, and 5. Gauge with PSI and audit closing the loop."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-blue`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#1a3673" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    {/* ============================================================
+        STEP 0: 1. Serve & Log + Central sigma(a*z + b) hub
+       ============================================================ */}
+    <g data-step="0">
+      {/* Incoming 311 ticket arrow */}
+      <line
+        x1="28"
+        y1="68"
+        x2={b1.x - 2}
+        y2="68"
+        stroke="#000000"
+        stroke-width="1.35"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <text x="86" y="57" font-size="15.5" text-anchor="middle">
+        311 ticket
+      </text>
+
+      {/* Outgoing calibrated probability arrow */}
+      <line
+        x1={b1.x}
+        y1="114"
+        x2="30"
+        y2="114"
+        stroke="#000000"
+        stroke-width="1.35"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <text x="86" y="136" font-size="16" class="annot-blue" font-weight="700" text-anchor="middle">
+        <tspan class="math">p̂</tspan>
+      </text>
+
+      {/* Box 1: 1. Serve & Log */}
+      <rect
+        x={b1.x}
+        y={b1.y}
+        width={b1.w}
+        height={b1.h}
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.45"
+      />
+      <text x={b1.x + b1.w / 2} y={b1.y + 42} font-size="20" font-weight="700" text-anchor="middle">
+        1. Serve &amp; Log
+      </text>
+      <line
+        x1={b1.x + 24}
+        y1={b1.y + 56}
+        x2={b1.x + b1.w - 24}
+        y2={b1.y + 56}
+        stroke="#d4d4d4"
+        stroke-width="0.9"
+      />
+      <text x={b1.x + b1.w / 2} y={b1.y + 86} font-size="18" text-anchor="middle">
+        score, version
+      </text>
+
+      {/* Central Hub: Calibrator */}
+      <rect
+        x={hub.x}
+        y={hub.y}
+        width={hub.w}
+        height={hub.h}
+        fill="#1a3673"
+        fill-opacity="0.07"
+        stroke="#1a3673"
+        stroke-width="1.65"
+      />
+      <text
+        x={hub.x + hub.w / 2}
+        y={hub.y + 34}
+        font-size="21"
+        class="annot-blue"
+        font-weight="700"
+        text-anchor="middle"
+      >
+        Calibrator
+      </text>
+      <text
+        x={hub.x + hub.w / 2}
+        y={hub.y + 58}
+        font-size="15"
+        class="annot-blue"
+        text-anchor="middle"
+      >
+        raw score → honest <tspan class="math">p</tspan>
+      </text>
+
+      {/* Hub -> Step 1 active calibrator feed */}
+      <polyline
+        points={`${hub.x},${hub.y + hub.h / 2} ${serveHubX},${hub.y + hub.h / 2} ${serveHubX},${topBotY + 2}`}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="1.35"
+        stroke-dasharray="4.5 3.5"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+      <text
+        x={(hub.x + serveHubX) / 2}
+        y={hub.y + hub.h / 2 - 10}
+        font-size="14.5"
+        class="annot-blue"
+        text-anchor="middle"
+      >
+        active
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 1: 2. Label (flagged + 3% random)
+       ============================================================ */}
+    <g data-step="1">
+      <line
+        x1={b1.x + b1.w}
+        y1={topMidY}
+        x2={b2.x - 2}
+        y2={topMidY}
+        stroke="#000000"
+        stroke-width="1.35"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      <rect
+        x={b2.x}
+        y={b2.y}
+        width={b2.w}
+        height={b2.h}
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.45"
+      />
+      <text x={b2.x + b2.w / 2} y={b2.y + 42} font-size="20" font-weight="700" text-anchor="middle">
+        2. Label
+      </text>
+      <line
+        x1={b2.x + 24}
+        y1={b2.y + 56}
+        x2={b2.x + b2.w - 24}
+        y2={b2.y + 56}
+        stroke="#d4d4d4"
+        stroke-width="0.9"
+      />
+      <text x={b2.x + b2.w / 2} y={b2.y + 86} font-size="17.5" class="annot-blue" font-weight="700" text-anchor="middle">
+        flagged + 3% random
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 2: 3. Refit calibrator
+       ============================================================ */}
+    <g data-step="2">
+      <line
+        x1={b2.x + b2.w}
+        y1={topMidY}
+        x2={b3.x - 2}
+        y2={topMidY}
+        stroke="#000000"
+        stroke-width="1.35"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      <rect
+        x={b3.x}
+        y={b3.y}
+        width={b3.w}
+        height={b3.h}
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.45"
+      />
+      <text x={b3.x + b3.w / 2} y={b3.y + 42} font-size="20" font-weight="700" text-anchor="middle">
+        3. Refit
+      </text>
+      <line
+        x1={b3.x + 24}
+        y1={b3.y + 56}
+        x2={b3.x + b3.w - 24}
+        y2={b3.y + 56}
+        stroke="#d4d4d4"
+        stroke-width="0.9"
+      />
+      <text x={b3.x + b3.w / 2} y={b3.y + 86} font-size="18" text-anchor="middle">
+        last 60 days
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 3: 4. Gate
+       ============================================================ */}
+    <g data-step="3">
+      <line
+        x1={gateCx}
+        y1={topBotY}
+        x2={gateCx}
+        y2={gateCy - gateRy - 2}
+        stroke="#000000"
+        stroke-width="1.35"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      <polygon
+        points={gatePoints}
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.45"
+        stroke-linejoin="miter"
+      />
+      <text x={gateCx} y={gateCy - 8} font-size="20" font-weight="700" text-anchor="middle">
+        4. Gate
+      </text>
+      <text x={gateCx} y={gateCy + 21} font-size="17" text-anchor="middle">
+        beats old?
+      </text>
+
+      {/* Red "No" branch */}
+      <line
+        x1={gateCx + gateRx}
+        y1={gateCy}
+        x2={gateCx + gateRx + 44}
+        y2={gateCy}
+        stroke="#b91c1c"
+        stroke-width="1.45"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+      <text x={gateCx + gateRx + 52} y={gateCy + 6} font-size="18" class="annot-red" font-weight="700">
+        No
+      </text>
+
+      {/* Blue "Yes" promote branch into central hub */}
+      <polyline
+        points={`${gateCx - gateRx},${gateCy} ${promoteX},${gateCy} ${promoteX},${hub.y + hub.h + 2}`}
+        fill="none"
+        stroke="#1a3673"
+        stroke-width="1.5"
+        marker-end={`url(#${idPrefix}-stealth-blue)`}
+      />
+      <text
+        x={(gateCx - gateRx + promoteX) / 2}
+        y={gateCy - 12}
+        font-size="18"
+        class="annot-blue"
+        font-weight="700"
+        text-anchor="middle"
+      >
+        Yes
+      </text>
+    </g>
+
+    {/* ============================================================
+        STEP 4: 5. Watch (closes loop back to 1. Serve & Log)
+       ============================================================ */}
+    <g data-step="4">
+      <circle cx={promoteX} cy={gateCy} r="3.5" fill="#000000" />
+      <line
+        x1={promoteX}
+        y1={gateCy}
+        x2={b5.x + b5.w + 2}
+        y2={gateCy}
+        stroke="#000000"
+        stroke-width="1.35"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      <rect
+        x={b5.x}
+        y={b5.y}
+        width={b5.w}
+        height={b5.h}
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.45"
+      />
+      <text x={b5.x + b5.w / 2} y={b5.y + 42} font-size="20" font-weight="700" text-anchor="middle">
+        5. Watch
+      </text>
+      <line
+        x1={b5.x + 24}
+        y1={b5.y + 56}
+        x2={b5.x + b5.w - 24}
+        y2={b5.y + 56}
+        stroke="#d4d4d4"
+        stroke-width="0.9"
+      />
+      <text x={b5.x + b5.w / 2} y={b5.y + 86} font-size="18" class="annot-red" font-weight="700" text-anchor="middle">
+        drift + audit
+      </text>
+
+      {/* Red return arrow closing the loop back to Step 1 */}
+      <line
+        x1={gaugeLoopX}
+        y1={b5.y}
+        x2={gaugeLoopX}
+        y2={topBotY + 2}
+        stroke="#b91c1c"
+        stroke-width="1.45"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+      <text x={gaugeLoopX - 12} y="241" font-size="15.5" class="annot-red" font-weight="700" text-anchor="end">
+        drift → refit
+      </text>
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>

@@ -1,0 +1,255 @@
+---
+title: enjoy your logits!
+date: 2026-11-22
+state: seedling
+toc: true
+tldr: "Full narrative, equations, and statistical mechanics companion to the 10-slide Haze (New Orleans) talk — grounded in 74,148 real New Orleans 311 infrastructure tickets, a 271M text-only EmbeddingGemma 2 encoder, and live TypeSafe Jev runs."
+connects: [what-jev-is-selling, confidence-has-a-temperature, probability-you-can-count-on, calibrate]
+tags: [calibration, logits, statistical-mechanics, thermodynamics, new-orleans, system-one, jev]
+description: Speaker narrative and mathematical companion to the 10-slide Haze talk on calibrated probability, Boltzmann temperatures, Cover's phase transition, base-rate shift, and the 3% audit loop.
+---
+
+import 'katex/dist/katex.min.css';
+import Marginal from '@/components/Marginal.astro';
+import Pull from '@/components/Pull.astro';
+
+import Slide01TitleHook from '@/components/haze-deck/Slide01TitleHook.astro';
+import Slide02BeliefBox from '@/components/haze-deck/Slide02BeliefBox.astro';
+import Slide03LeakyWall from '@/components/haze-deck/Slide03LeakyWall.astro';
+import Slide04CoverWall from '@/components/haze-deck/Slide04CoverWall.astro';
+import Slide05OwnTheMap from '@/components/haze-deck/Slide05OwnTheMap.astro';
+import Slide06CloudburstShift from '@/components/haze-deck/Slide06CloudburstShift.astro';
+import Slide07AuditBlindSpot from '@/components/haze-deck/Slide07AuditBlindSpot.astro';
+import Slide08FanOutTrap from '@/components/haze-deck/Slide08FanOutTrap.astro';
+import Slide09PlumberLoop from '@/components/haze-deck/Slide09PlumberLoop.astro';
+import Slide10WhichBox from '@/components/haze-deck/Slide10WhichBox.astro';
+
+This is the full narrative and physics companion from an earlier 10-slide draft of the Haze (New Orleans) talk (the talk itself pivoted to [thresholds](/essays/thresholds) and [/talks/thresholds](/talks/thresholds)). Every diagram below is interactive: click any figure (or its step buttons) to step through the layers.
+
+Every empirical number comes from three reproducible sources in `packages/calibration-lab/`: **74,148** clean 2021–2025 New Orleans 311 infrastructure tickets (Orleans Parish Communication District open data: Drainage, Roads and Streets, Streetlights, Traffic Signals, Tree Service, Street and Traffic Signs; duplicates and legacy 2019 CRM migration dumps excluded), the **271M text backbone** of `google/embeddinggemma-2` running locally on CPU, and **450 cached calls** to TypeSafe's `jev-1.14.0`.
+
+---
+
+### 1. enjoy your logits!
+
+<Slide01TitleHook initialStep={2} idPrefix="doc-s1" />
+
+**Click 1 (the fork):** Every day, New Orleans 311 takes in thousands of calls about flooded streets, sinking pavement, clogged catch basins, and dark streetlights. An Office of Inspector General audit found New Orleans potholes average **204 days** to close — among the slowest of any major US city. In the actual 2021–2025 OPCD infrastructure data, resolution times are wildly bimodal: the fastest 10% of tickets close in under **1.7 days**, while the median ticket sits for **227 days** (~7.5 months) and the 75th percentile sits for a year and a half.
+
+So let's ask one concrete binary question of every incoming 311 ticket: does it get **Resolved (< 6 mo)**, or does it fall into the **6-Month Backlog** (> 180 days or still pending)? A model reads the ticket and hands your rules engine a number: $$p = 0.80$$.
+
+**Click 2 (8 resolved / 2 backlog):** What did $$0.80$$ just promise you? Not that this single ticket will be resolved. A probability is a *frequency contract* over a population: of every ten tickets the model scores $$0.80$$, eight should land in the resolved bucket and two should fall into the 6-month backlog. Calibration asks one question: *is that contract honest?*
+
+**Click 3 (three claims):** Twelve minutes, three claims:
+1. **Check the belief** — every model outputs a probability distribution, whether you inspect it or hide it behind an `if/else` threshold.
+2. **Own the map** — when you cannot retrain the box (a vendor API, a frozen encoder, a System One model), two fitted numbers repair honesty without touching a single weight.
+3. **Audit the blind spot** — a review queue that only labels what you acted on reports zero misses forever. Spend 3% of your labels where you aren't looking.
+
+---
+
+### 2. the box always outputs a belief
+
+<Slide02BeliefBox initialStep={3} idPrefix="doc-s2" />
+
+**Click 1 (tickets → logits):** Take three real New Orleans 311 request reasons: a `WaterMain Break` (median 6.7 days), a `Catch Basin` not draining (median 177 days), and a `New Streetlight` request (median 961 days). Inside almost any classifier — logistic regression, boosted trees, neural nets, transformers — the model does not speak natively in probabilities. It speaks in **logits** $$z \in (-\infty, +\infty)$$: here $$z = +2.94$$, $$+0.20$$, and $$-2.60$$.
+
+**Click 2 (the sigmoid):** To turn an unbounded real score into a probability on $$[0, 1]$$, we pass $$z$$ through the sigmoid:
+
+$$p = \sigma(z) = \frac{1}{1 + e^{-z}} \qquad \Longleftrightarrow \qquad z = \ln\!\left(\frac{p}{1 - p}\right)$$
+
+So $$z = +2.94$$ means $$e^{2.94} \approx 19\text{:}1$$ odds, or $$p = 19/20 = 0.95$$. Zero logit is $$1\text{:}1$$ odds ($$p = 0.50$$); $$-2.60$$ is $$1\text{:}13.5$$ odds ($$p = 0.07$$).
+
+<Marginal>Regression is the exact same picture over a continuous answer space instead of two bars: predict a Gaussian bell $$p(y \mid x) \propto \exp\!\bigl(-(y - \hat{y})^2 / 2\sigma^2\bigr)$$, take $$-\ln p(y)$$, and out pops squared error $$(y - \hat{y})^2 / 2\sigma^2$$ plus a constant. Cross-entropy for classification and squared error for fixed-width Gaussian regression are the exact same rule.</Marginal>
+
+**Click 3 (the $$-\ln p(y)$$ scoring rule):** How do we train and grade a belief? Almost all of machine learning uses one rule: **take $$-\ln$$ of the probability you put on what actually happened**, measured in *nats* (Shannon surprisal):
+
+$$\ell(p, y) = -\ln p(y) = \begin{cases} -\ln p & \text{if } y = 1 \text{ (blue solid curve)} \\ -\ln(1 - p) & \text{if } y = 0 \text{ (red dashed curve)} \end{cases}$$
+
+Put $$p = 1.0$$ on what happens and you pay $$-\ln(1) = 0$$. Flip a coin ($$0.50$$) and you pay $$\ln 2 \approx 0.69$$ nats. Put $$0.00$$ on something that happens anyway and you pay $$+\infty$$.
+
+Notice how directly **logits** and **$$-\ln p$$** are tied together — they are the exact same logarithm. Look at the vertical gap between the two curves at any $$p$$:
+
+$$z = \ln\!\left(\frac{p}{1 - p}\right) = \bigl(-\ln(1 - p)\bigr) - \bigl(-\ln p\bigr)$$
+
+A logit of $$+2.94$$ literally means: *"if I am wrong ($$y = 0$$), I am willing to pay $$2.94$$ more nats of surprise penalty than if I am right ($$y = 1$$)."* And if you differentiate the loss with respect to the logit $$z$$, you get the cleanest equation in statistics:
+
+$$\frac{\partial}{\partial z}\bigl(-\ln p(y)\bigr) = p - y$$
+
+In statistical mechanics, a binary classifier is a **two-state Fermi–Dirac / Boltzmann system**. Writing $$p = \sigma(z) = e^{z} / (1 + e^{z})$$, the log-partition function is the softplus free energy $$\ln Z(z) = \ln(1 + e^{z})$$: its first derivative is the mean occupation $$\langle y \rangle = \partial_z \ln Z = p$$, and its second derivative is the susceptibility / variance $$\operatorname{Var}(y) = \partial_z^2 \ln Z = p(1 - p)$$. Setting the gradient of the log-likelihood to zero is literally **moment matching** ($$\sum_i p_i = \sum_i y_i$$ on the training set) — Jaynes's maximum-entropy condition.
+
+**Click 4 (the overconfidence penalty):** Suppose Ticket 1 actually lands in the $$y = 0$$ outcome (we are reading heights off the **red dashed $$y = 0$$ curve**).
+- If an honest model said $$p = 0.78$$, it left $$1 - 0.78 = 0.22$$ on $$y = 0$$, so being wrong costs $$-\ln(0.22) = 1.51$$ nats (black marker).
+- If an overconfident model bragged $$p = 0.95$$, it left only $$1 - 0.95 = 0.05$$ on $$y = 0$$, so being wrong costs $$-\ln(0.05) = 3.00$$ nats (red spike) — **double the penalty**.
+
+Check the expected loss when the true frequency really *is* $$0.78$$:
+- Honest $$0.78$$: $$0.78(-\ln 0.78) + 0.22(-\ln 0.22) = 0.527$$ nats (the Shannon entropy minimum).
+- Overconfident $$0.95$$: $$0.78(-\ln 0.95) + 0.22(-\ln 0.05) = 0.699$$ nats (+33% worse).
+
+The scoring rule strictly rewards honesty. So why do real models still brag? Because of temperature.
+
+---
+
+### 3. every learned wall leaks
+
+<Slide03LeakyWall initialStep={3} idPrefix="doc-s3" />
+
+**Click 1 (hard wall, $$T = 0$$):** A deterministic rules engine (`if "water main" -> route A else -> route B`) is a **zero-temperature step function** $$\Theta(z)$$. Below the threshold nothing crosses; above it everything crosses. Zero leak. Either the wall holds or your code has a bug.
+
+**Click 2 (leaky wall, $$T > 0$$):** Every probabilistic classifier ends in a softmax (or binary sigmoid), which is the **Boltzmann distribution** with negative energy playing the role of the logit ($$z = -E$$):
+
+$$p(z) = \sigma\!\left(\frac{z}{T}\right) = \frac{1}{1 + e^{-z / T}}$$
+
+At any finite temperature $$T > 0$$, the wall softens and leaks on *both* sides. Away from the decision boundary $$z = 0$$, the error tail decays exponentially in the margin divided by temperature:
+
+$$\text{leak}(z) \;\sim\; e^{-|z| / T}$$
+
+That exponential tail is Boltzmann thermal activation over an energy barrier of height $$|z|$$ — the exact same exponential that governs softmax and Arrhenius escape rates. (Where the physics stops: this is **classical thermal noise**, not quantum tunneling. A classifier has no complex amplitudes and nothing interferes.)
+
+<Pull>Inference turns every wall into a leaky one. Calibration is measuring the leak.</Pull>
+
+**Click 3 (running cold):** An overconfident model is running at a temperature $$T_{\text{cold}} \ll T$$. Cooling a Boltzmann distribution never changes which state has lower energy — so accuracy and ROC-AUC cannot see it at all! — yet it squeezes probability mass into the corners, making a leaky wall *pretend* to be a hard wall. Naive Bayes does this mechanically by double-counting correlated features; deep nets and preference-tuned models do it because nothing stopped their weights or reward scale from growing.
+
+**Click 4 (real New Orleans 311 audit):** Train Naive Bayes on 2021–2023 NOLA 311 infrastructure tickets (40,265 rows) and score 2024–2025 (32,883 rows). Take the **4,689 tickets** where the model claims $$p \ge 0.90$$ (promising at most 10% errors). In reality, **78%** match the label and **22%** leak across the wall — more than double the promised error rate. LightGBM on the exact same split puts 4,813 tickets in $$p \ge 0.90$$ and hits **79% / 21%**.
+
+---
+
+### 4. small data + big model freezes the wall
+
+<Slide04CoverWall initialStep={3} idPrefix="doc-s4" />
+
+**Click 1 (6 tickets in a big embedding space):** A common modern recipe is to take a frozen pretrained transformer — here the **271M text encoder of EmbeddingGemma 2**, which maps any ticket into $$d = 768$$ dimensions — and fit a small linear head $$w \cdot x + b$$ on top.
+
+The logit is the signed distance to the separating hyperplane times the weight norm:
+
+$$z(x) = w \cdot x + b = \|w\| \cdot d_{\perp}(x) \qquad \Longrightarrow \qquad T_{\text{eff}} = \frac{1}{\|w\|}$$
+
+So **the weight norm $$\|w\|$$ is literally an inverse temperature $$\beta = 1/T$$**.
+
+**Click 2 (hard wall on 6 tickets):** Fit an unpenalized logistic head on just **6 real NOLA 311 tickets** in the 2-D projection. Six points are easily linearly separable, so maximum likelihood has no finite optimum: to drive training loss to zero, the optimizer sends $$\|w\| \to \infty$$ and $$T_{\text{eff}} \to 0$$. The $$p = 0.01$$ and $$p = 0.99$$ contours collapse straight onto the wall. On held-out 2025 tickets, that 6-ticket head calls **99%** of tickets either $$\ge 0.99$$ or $$\le 0.01$$ — and **39%** of those "99% sure" calls are wrong.
+
+**Click 3 (Cover's phase transition, 1965):** This is not a quirk of six tickets; it is a sharp geometric phase transition. Thomas Cover's function-counting theorem (1965) — and Elizabeth Gardner's 1988 replica calculation of perceptron capacity at $$\alpha_c = n / d = 2$$ — proves that in $$d$$ dimensions, whenever you have fewer than roughly **$$2d$$ labels** (under **1,536 labels** for a 768-d EG2 embedding!), a separating hyperplane exists for *almost any* binary labeling, even random coin flips.
+
+The plot on the right is our real sweep on 271M EG2 embeddings of NOLA 311 tickets:
+- At $$n = 25$$ ($$n/d = 0.033$$): unpenalized fit separates 100% of training rows ($$\|w\| = 185$$), test ECE = **0.423**.
+- At $$n = 100$$: test ECE = **0.374**.
+- At $$n = 400$$: test ECE = **0.203**.
+- Only past $$n = 1{,}600$$ ($$n/d = 2.08 > 2$$) does unpenalized ECE settle down to **0.141**.
+
+**Click 4 (L2 is the thermostat):** Adding an L2 penalty $$\frac{\lambda}{2}\|w\|^2$$ (chosen by cross-validation) caps $$\|w\|$$, holding $$T_{\text{eff}} = 1/\|w\|$$ finite and dropping test ECE at $$n = 25$$ from **0.423 → 0.093**. Finding a separating hyperplane in high dimensions is free; the honesty of the probability is entirely the regularizer's doing.
+
+---
+
+### 5. own the map: two numbers fix honesty
+
+<Slide05OwnTheMap initialStep={3} idPrefix="doc-s5" />
+
+**Click 1 (the map you control):** When you call a third-party model — TypeSafe's Jev, an LLM API, a vendor risk score — you cannot touch its weights or its L2 penalty. What you *always* own is the tiny post-hoc calibration map sitting between the box's raw logit $$z$$ and your rules engine:
+
+$$p_{\text{cal}} = \sigma(a \cdot z + b), \qquad a = \frac{1}{T}, \qquad b = \frac{\mu}{T}$$
+
+**Click 2 (slope $$a = 1/T$$):** Scaling the logit by $$a > 0$$ warms or cools the curve back onto the diagonal. Because $$\sigma(a z + b)$$ is strictly increasing for $$a > 0$$, it **never swaps the rank of any two tickets** — AUC is mathematically invariant. A post-hoc map buys honesty; it can never buy resolution (knowledge).
+
+**Click 3 (intercept $$b = \mu / T$$):** In grand-canonical statistical mechanics, a two-state occupation at temperature $$T$$ and chemical potential $$\mu$$ is $$1 / (1 + e^{(E - \mu)/T}) = \sigma(z/T + \mu/T)$$. Here $$b = \mu/T$$ is the **base-rate chemical potential** — the offset that aligns the model's global prior with your local population.
+
+Live proof on New Orleans 311: zero-shot `jev-1.14.0` ranked 300 real 2025 tickets surprisingly well (AUC **0.607**, matching an 800-label local model on day one), *but Jev didn't know how slow New Orleans actually is* — its average predicted backlog probability was **0.374** when actual backlog was **0.547** (ECE **0.172**). Fitting just **two Platt numbers `(a, b)` on 50 local labels** cut Jev's ECE from **0.172 → 0.049** and Brier score from **0.268 → 0.241**.
+
+**Click 4 (label budget: 200 / 400 / 800):** How flexible should your map be? Every extra degree of freedom costs held-out labels (bin standard error scales as $$\sqrt{p(1-p)/m}$$, so halving your calibration tolerance quadruples your label bill). On real drifted NOLA 311 LightGBM scores (raw ECE **0.160**):
+- **Under 200 labels:** 1-parameter temperature ($$a$$ only) wins early (**0.061 → 0.052** ECE) whenever base rate isn't shifted; 2-parameter Platt (`a, b`) handles both slope and shift cleanly (**0.073** at 200).
+- **200–400 labels:** Platt is the workhorse default.
+- **800+ labels:** Non-parametric isotonic regression finally stops overfitting noise (**0.140** at 50 labels → **0.079** at 800).
+
+---
+
+### 6. then a cloudburst hits New Orleans
+
+<Slide06CloudburstShift initialStep={3} idPrefix="doc-s6" />
+
+**Click 1 (calm baseline):** Every calibration guarantee so far quietly assumed **exchangeability** — the statistical cousin of the **ergodic hypothesis** (via de Finetti's theorem: time averages on tomorrow's tickets match ensemble averages on yesterday's calibration set). On normal calm days in New Orleans 311 (Drainage + Roads + Trees), the backlog rate sits at **59%**.
+
+**Click 2 (cloudburst hits):** Then April 10, 2024 hits (255 drainage/tree tickets in a single day), or the June 11 rainstorm, or Hurricane Francine on September 12. Across heavy storm days ($$\ge 100$$ tickets/day in Drainage + Roads + Trees), the real backlog rate jumps from **59% → 77%** (+18 points). Same frozen model, same frozen calibration map, different world — the reliability curve lifts cleanly off the diagonal.
+
+**Click 3 (the 0.50 slice):** Look straight at a single model output, $$p = 0.50$$. On a calm day that score maps to **59%**; during a cloudburst the exact same score maps to **77%**. Stationarity broke.
+
+**Click 4 (the Bayes-odds fix):** Under pure label (base-rate) shift from prior $$\pi_0$$ to $$\pi_1$$, Bayes' theorem says the posterior log-odds shift by an exact additive constant (Saerens et al., 2002):
+
+$$\operatorname{logit} P_1(y = 1 \mid x) = \operatorname{logit} P_0(y = 1 \mid x) + \underbrace{\ln\!\frac{\pi_1 / (1 - \pi_1)}{\pi_0 / (1 - \pi_0)}}_{\Delta b}$$
+
+That is literally an intercept jump $$\Delta b$$ in Platt's chemical potential! It requires only one operational discipline: **your refit window must forget** — a calibration map refit on two years of calm history gets outvoted by the calm the week a storm arrives.
+
+---
+
+### 7. flagged-only review reports zero misses forever
+
+<Slide07AuditBlindSpot initialStep={3} idPrefix="doc-s7" />
+
+**Click 1 (the natural review queue):** Where do production labels come from? Almost every team only gets feedback on the items the model *flagged* above threshold. Everything below threshold vanishes silently into the 6-Month Backlog — a blind spot.
+
+**Click 2 (zero reported vs. 64.1 real):** Across **65 real chronological batches** of 500 tickets in 2024–2025 NOLA 311 (threshold $$0.65$$), an average of **64.1** real misses per batch sit below threshold. A review queue that only labels flagged tickets reports **0.0 misses per batch forever** — because a miss is, by definition, a ticket you didn't flag.
+
+<Marginal>Subtle statistical point: selecting which tickets to label based only on the model's score $$s$$ does *not* bias $$P(y \mid s)$$ inside the region you actually label (it is Missing At Random given $$s$$). What it breaks is the entire unlabeled region and every aggregate total — misses, recall, and global ECE.</Marginal>
+
+**Click 3 (the 3% random audit):** Carve out just **3%** of incoming backlog tickets uniformly at random, get ground-truth labels on them, and weight each audit label by the inverse of its sampling probability (Horvitz–Thompson):
+
+$$w_i = \frac{1}{r} = \frac{1}{0.03} \approx 33.3$$
+
+**Click 4 (leak exposed):** On those exact same 65 real batches, the 3% weighted random audit estimates **66.7 misses/batch** against **64.1 real** — exposing the blind spot for 15 labels out of 500. Spend 3% of your labeling budget where you aren't looking.
+
+---
+
+### 8. five calibrated judgments don't multiply
+
+<Slide08FanOutTrap initialStep={3} idPrefix="doc-s8" />
+
+**Click 1 (System One fan-out):** With an instruction-following System One model like Jev, it is super tempting to break one messy judgment into five tidy typed `noul` questions in a single API call: *literal use?*, *happening now?*, *physical hazard?*, *news or eyewitness report?*, *severe impact?*
+
+**Click 2 (the multiplication trap):** We ran live `jev-1.14.0` on all five micro-judgments across 150 free-text rows (truth base rate **0.440**). Even though each individual question is reasonable (average scores `0.45`–`0.79`), naively multiplying them together — $$\prod_{i=1}^5 p_i$$, which secretly assumes all five answers are conditionally independent — collapses the mean predicted probability from **0.44 down to 0.24**.
+
+**Click 3 (why it sags off the diagonal):** Because the five questions are strongly correlated (an active flood report is simultaneously literal, happening now, a physical hazard, and severe), multiplying five `0.8`s penalizes the same uncertainty five times over. The naive product's ECE explodes to **0.204** and its Brier score blows up to **0.230**.
+
+**Click 4 (stack the logits):** Replace multiplication with a tiny L2-regularized logistic combiner on the five micro-logits (5-fold out-of-fold cross-validation):
+
+$$\hat{p} = \sigma\!\left(\sum_{i=1}^5 w_i \operatorname{logit}(p_i) + b\right)$$
+
+Two remarkable things happen at once on our live `jev-1.14.0` data:
+1. Calibration snaps straight back to the diagonal: mean prediction returns to **0.441** (truth **0.440**), ECE drops **0.204 → 0.060**, and Brier drops **0.230 → 0.164**.
+2. **AUC actually climbs from 0.817 (single headline Jev question) to 0.832**, beating both single-question Jev and a 400-label 271M EG2 head (**0.809**).
+
+Fanning out into micro-judgments works — as long as your honesty layer becomes stacking, never multiplication.
+
+---
+
+### 9. the plumber's 5-step loop
+
+<Slide09PlumberLoop initialStep={4} idPrefix="doc-s9" />
+
+Every piece of the talk snaps into one small operational loop around any frozen model:
+
+1. **Serve & Log (`z, ver`):** Never log only the binary action. Log the raw logit $$z$$, the pinned model version, timestamp, and active calibration map ID on every call.
+2. **Two-Way Label (`flagged + 3%`):** Collect outcomes on flagged tickets *plus* a 3% uniform random audit on the unflagged side, weighted $$1/r$$. This is your leak detector.
+3. **Fit Map (`Platt · window`):** Refit $$\sigma(a \cdot z + b)$$ on a rolling window (forgetting stale regimes), separately per question and per pinned model version.
+4. **Gate (`held-out Brier?`):** Never ship a refit blind. Promote the candidate map only if it beats the current production map on held-out proper loss (log loss / Brier).
+5. **Gauge (`PSI + audit`):** Watch a label-free score-drift alarm (Population Stability Index) alongside weekly audit reliability. Score drift is a pressure gauge — it tells you when to pull labels forward and refit early, not whether you are still calibrated.
+
+---
+
+### 10. which box, when?
+
+<Slide10WhichBox initialStep={3} idPrefix="doc-s10" />
+
+Our real New Orleans 311 label-starvation head-to-head proves all four rows directly on one dataset:
+
+| Labels ($$n$$) | **Jev (`jev-1.14.0`)** | **EG2 (271M text) + L2** | **Tabular LogReg** | **Tabular LightGBM** |
+|---|---|---|---|---|
+| **0 (zero-shot)** | **AUC 0.607**, ECE 0.172, Brier 0.268 | — | — | — |
+| **25** | **+ Platt: ECE 0.077, Brier 0.251** | AUC 0.569, ECE 0.102 | AUC 0.530, ECE 0.189 | AUC 0.545, ECE 0.270 |
+| **50** | **+ Platt: ECE 0.049, Brier 0.241** | AUC 0.555, ECE 0.111 | AUC 0.536, ECE 0.186 | AUC 0.541, ECE 0.283 |
+| **200** | + Platt: Brier 0.242 | AUC 0.581, ECE 0.091 | AUC 0.570, ECE 0.148 | AUC 0.538, ECE 0.235 |
+| **800** | + Platt: Brier 0.242 | AUC 0.596, ECE 0.123 | **AUC 0.615**, ECE 0.111 | AUC 0.542, ECE 0.171 |
+| **40,265** | — | — | AUC 0.640 | **AUC 0.651**, + Platt Brier 0.243 |
+
+- **Row 1 — Known rule:** Deduplication, council district lookup — write plain code ($$T = 0$$) and fix bugs. Never put a leaky wall where a hard wall belongs.
+- **Row 2 — Structured tabular + 800+ labels:** LogReg / LightGBM overtake both EG2 and Jev once you have hundreds of structured rows — ending in **`+ Platt`**.
+- **Row 3 — Free text + stable question + 200+ labels:** Frozen 271M EmbeddingGemma 2 text encoder + L2 head + **`+ Platt`** (hits AUC **0.813** at 200 free-text labels on a laptop CPU).
+- **Row 4 — Brand-new judgment, 0–50 labels:** System One (Jev) or LLM logprobs — never stated prose confidence — plus **`+ Platt + 3%` audit**. At 0 labels, Jev already matches 800-label local models; at 50 labels of Platt, it delivers the lowest Brier score of the lot (**0.241**).
+
+Enjoy your logits — and own the map.

@@ -1,0 +1,295 @@
+---
+/**
+ * Slide 3 (Act II): The Corner — Excel (27 human genes renamed).
+ * Bare reliability diagram + rule signature + 4-family HGNC rename table. Zero narration.
+ */
+import '@/components/haze-deck/pgfplots.css';
+
+interface Props {
+  initialStep?: number;
+  idPrefix?: string;
+  showSteps?: boolean;
+}
+
+const { initialStep = 0, idPrefix = 't3', showSteps = true } = Astro.props;
+
+const xL = 140;
+const xR = 520;
+const yTop = 44;
+const yBot = 424;
+const plotW = xR - xL;
+const plotH = yBot - yTop;
+
+const X = (p: number) => +(xL + p * plotW).toFixed(2);
+const Y = (v: number) => +(yBot - v * plotH).toFixed(2);
+
+const ticks = [0, 0.25, 0.5, 0.75, 1];
+const stepLabels = ['1. p ∈ {0, 1}', '2. 27 genes'];
+
+const genes = [
+  { old: 'MARCH1', excel: '1-Mar', next: 'MARCHF1', mean: '×11 · Ring-CH Finger' },
+  { old: 'SEPT1', excel: '1-Sep', next: 'SEPTIN1', mean: '×13 · Septin' },
+  { old: 'MARC1', excel: '1-Mar', next: 'MTARC1', mean: '×2 · Mito. Amidoxime' },
+  { old: 'DEC1', excel: '1-Dec', next: 'DELEC1', mean: '×1 · Esoph. Cancer' },
+];
+---
+
+<figure
+  class="pgf-figure"
+  data-stepped
+  data-current-step={String(initialStep)}
+  data-max-step="1"
+>
+  <svg
+    class="pgf-svg"
+    viewBox="0 0 1120 486"
+    role="img"
+    aria-label="Reliability diagram with Spotify muted on the diagonal and Excel MARCH1 pinned to the bottom-right corner at stated p equals 1.0, observed near 0, alongside the 27 human genes renamed by HGNC in August 2020."
+  >
+    <defs>
+      <marker
+        id={`${idPrefix}-stealth`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#000000" />
+      </marker>
+      <marker
+        id={`${idPrefix}-stealth-red`}
+        viewBox="0 0 10 8"
+        refX="8.5"
+        refY="4"
+        markerWidth="7.5"
+        markerHeight="6"
+        orient="auto"
+      >
+        <path d="M 0 0.5 L 9.5 4 L 0 7.5 L 2.4 4 Z" fill="#b91c1c" />
+      </marker>
+    </defs>
+
+    <rect x="0" y="0" width="1120" height="486" fill="#ffffff" />
+
+    <g data-step="0">
+      <line x1={xL} y1={yTop} x2={xR} y2={yTop} class="guide" />
+      <line x1={xR} y1={yTop} x2={xR} y2={yBot} class="guide" />
+
+      <line
+        x1={xL - 8}
+        y1={yBot}
+        x2={xR + 20}
+        y2={yBot}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+      <line
+        x1={xL}
+        y1={yBot + 8}
+        x2={xL}
+        y2={yTop - 22}
+        class="axis"
+        marker-end={`url(#${idPrefix}-stealth)`}
+      />
+
+      {ticks.map((t) => (
+        <g>
+          <line x1={X(t)} y1={yBot} x2={X(t)} y2={yBot + 5} class="tick" />
+          <text x={X(t)} y={yBot + 22} class="tick-label" text-anchor="middle">
+            {t === 0 || t === 1 ? String(t) : t.toFixed(2).replace(/0$/, '')}
+          </text>
+          <line x1={xL - 5} y1={Y(t)} x2={xL} y2={Y(t)} class="tick" />
+          <text x={xL - 10} y={Y(t) + 4.5} class="tick-label" text-anchor="end">
+            {`${Math.round(t * 100)}%`}
+          </text>
+        </g>
+      ))}
+
+      <text x={(xL + xR) / 2} y="468" class="axis-label" text-anchor="middle">
+        stated <tspan class="math">p</tspan>
+      </text>
+      <text
+        x="68"
+        y={(yTop + yBot) / 2}
+        class="axis-label"
+        text-anchor="middle"
+        transform={`rotate(-90 68 ${(yTop + yBot) / 2})`}
+      >
+        observed frequency
+      </text>
+
+      <line
+        x1={X(0)}
+        y1={Y(0)}
+        x2={X(1)}
+        y2={Y(1)}
+        stroke="#525252"
+        stroke-width="1.25"
+        stroke-dasharray="5 4"
+      />
+
+      <circle cx={X(0.5)} cy={Y(0.5)} r="4.8" fill="#1a3673" fill-opacity="0.35" stroke="#ffffff" stroke-width="1.2" />
+      <text x={X(0.5) + 10} y={Y(0.5) + 16} font-size="13" fill="#525252" fill-opacity="0.7">
+        Spotify
+      </text>
+
+      <line x1={X(0)} y1={yTop} x2={X(0)} y2={yBot} stroke="#b91c1c" stroke-width="2.2" stroke-opacity="0.22" />
+      <line x1={X(1)} y1={yTop} x2={X(1)} y2={yBot} stroke="#b91c1c" stroke-width="2.2" stroke-opacity="0.22" />
+
+      {/* Bare rule box */}
+      <rect
+        x="580"
+        y="60"
+        width="488"
+        height="88"
+        fill="#ffffff"
+        stroke="#000000"
+        stroke-width="1.4"
+      />
+      <text x="824" y="96" class="code" font-size="18" font-weight="700" text-anchor="middle">
+        if rule(x): return 1.0
+      </text>
+      <text x="824" y="130" font-size="15.5" fill="#525252" text-anchor="middle">
+        <tspan class="math">p</tspan> ∈ {'{'}0, 1{'}'}
+      </text>
+    </g>
+
+    <g data-step="1">
+      <line
+        x1={X(1)}
+        y1={Y(0.97)}
+        x2={X(1)}
+        y2={Y(0.065)}
+        stroke="#b91c1c"
+        stroke-width="1.65"
+        stroke-dasharray="4 3"
+        marker-end={`url(#${idPrefix}-stealth-red)`}
+      />
+
+      <circle
+        cx={X(1)}
+        cy={Y(0.02)}
+        r="12"
+        fill="none"
+        stroke="#b91c1c"
+        stroke-width="1.35"
+        stroke-opacity="0.55"
+      />
+      <circle
+        cx={X(1)}
+        cy={Y(0.02)}
+        r="6.4"
+        fill="#b91c1c"
+        stroke="#ffffff"
+        stroke-width="1.6"
+      />
+
+      <line
+        x1={X(0.955)}
+        y1={Y(0.055)}
+        x2={X(0.84)}
+        y2={Y(0.16)}
+        stroke="#b91c1c"
+        class="leader"
+      />
+      <text x={X(0.82)} y={Y(0.205)} font-size="16.5" font-weight="700" class="annot-red" text-anchor="end">
+        Excel (MARCH1)
+      </text>
+      <text x={X(0.82)} y={Y(0.14)} font-size="13.5" fill="#525252" text-anchor="end">
+        <tspan class="math">P</tspan>(date | “MARCH1”) = 1.0
+      </text>
+
+      {/* Bare 4-family HGNC rename table (total = 27) */}
+      <rect
+        x="580"
+        y="176"
+        width="488"
+        height="226"
+        fill="#b91c1c"
+        fill-opacity="0.04"
+        stroke="#b91c1c"
+        stroke-width="1.4"
+      />
+      <text x="600" y="206" font-size="15.5" font-weight="700" fill="#000000">
+        HGNC (Aug 2020) · 27 genes renamed
+      </text>
+      <line x1="580" y1="220" x2="1068" y2="220" stroke="#b91c1c" stroke-opacity="0.25" stroke-width="1" />
+
+      {genes.map((g, i) => {
+        const y = 252 + i * 44;
+        return (
+          <g>
+            {i > 0 && (
+              <line x1="600" y1={y - 26} x2="1048" y2={y - 26} stroke="#e5e5e5" stroke-width="1" />
+            )}
+            <text x="600" y={y} class="code" font-size="14.5" font-weight="700">{g.old}</text>
+            <text x="676" y={y} font-size="13.5" class="annot-red">→ {g.excel}</text>
+            <text x="748" y={y} font-size="13.5" fill="#525252">→</text>
+            <text x="768" y={y} class="code" font-size="14.5" font-weight="700">{g.next}</text>
+            <text x="1048" y={y} font-size="12.5" fill="#525252" text-anchor="end">{g.mean}</text>
+          </g>
+        );
+      })}
+    </g>
+  </svg>
+
+  {showSteps && (
+    <div class="pgf-step-bar" role="group" aria-label="Figure build steps">
+      {stepLabels.map((label, idx) => (
+        <button
+          type="button"
+          class="pgf-step-btn"
+          data-set-step={String(idx)}
+          aria-current={idx === initialStep ? 'step' : undefined}
+          data-passed={idx < initialStep ? 'true' : undefined}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )}
+</figure>
+
+<style>
+  .pgf-figure {
+    margin: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stepped]').forEach((fig) => {
+    if (fig.dataset.stepBound) return;
+    fig.dataset.stepBound = '1';
+    const maxStep = Number(fig.dataset.maxStep ?? '0');
+
+    const sync = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxStep, next));
+      fig.dataset.currentStep = String(clamped);
+      fig.querySelectorAll<HTMLButtonElement>('[data-set-step]').forEach((btn) => {
+        const idx = Number(btn.dataset.setStep);
+        if (idx === clamped) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+        if (idx < clamped) btn.dataset.passed = 'true';
+        else delete btn.dataset.passed;
+      });
+      fig.dispatchEvent(new CustomEvent('stepchange', { bubbles: true, detail: { step: clamped, maxStep } }));
+    };
+
+    fig.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-step]');
+      if (btn) {
+        e.stopPropagation();
+        sync(Number(btn.dataset.setStep));
+        return;
+      }
+      const cur = Number(fig.dataset.currentStep ?? '0');
+      sync(cur < maxStep ? cur + 1 : 0);
+    });
+
+    (fig as HTMLElement & { setStep?: (n: number) => void }).setStep = sync;
+  });
+</script>
